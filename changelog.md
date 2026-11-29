@@ -132,6 +132,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Local thumbnails, preview images and course videos load on macOS and Linux.
+  Chromium took the first folder of every path (`Users`, `home`) as the URL's
+  host, so the protocol handler rebuilt a relative path and answered 403. Asset
+  URLs now carry a fixed `local` host, which also fixes Windows UNC paths.
 - Thumbnail extraction runs fewer child processes on small machines: one per
   4 GB of RAM (at most four). Four at once could ask for ~6.5 GB at peak,
   more than an 8 GB laptop has to spare.
