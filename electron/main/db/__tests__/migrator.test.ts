@@ -37,9 +37,11 @@ function writeMigration(name: string, sql: string): void {
 }
 
 function appliedIds(database: Database): string[] {
-  return (database.prepare('SELECT id FROM _omnidex_migrations ORDER BY id').all() as {
-    id: string;
-  }[]).map((r) => r.id);
+  return (
+    database.prepare('SELECT id FROM _omnidex_migrations ORDER BY id').all() as {
+      id: string;
+    }[]
+  ).map((r) => r.id);
 }
 
 describe('runMigrations — clean apply', () => {

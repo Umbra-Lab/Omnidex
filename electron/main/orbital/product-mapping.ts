@@ -90,9 +90,7 @@ export function stripHtml(input: unknown): string | null {
  * Every field is narrowed defensively so a future API drift degrades to
  * `null` rather than crashing or writing garbage.
  */
-export function mapOrbitalDetailToAssetFields(
-  detail: OrbitalProductDetail,
-): MappedOrbitalFields {
+export function mapOrbitalDetailToAssetFields(detail: OrbitalProductDetail): MappedOrbitalFields {
   const slug = typeof detail.slug === 'string' ? detail.slug : null;
 
   const galleryStrings: string[] = Array.isArray(detail.media?.images)
@@ -110,8 +108,10 @@ export function mapOrbitalDetailToAssetFields(
 
   const categories: string[] = typeof detail.category === 'string' ? [detail.category] : [];
 
-  const engineMin: string | null = typeof detail.engine?.min === 'string' ? detail.engine.min : null;
-  const engineMax: string | null = typeof detail.engine?.max === 'string' ? detail.engine.max : null;
+  const engineMin: string | null =
+    typeof detail.engine?.min === 'string' ? detail.engine.min : null;
+  const engineMax: string | null =
+    typeof detail.engine?.max === 'string' ? detail.engine.max : null;
   const engineVersions: string[] =
     engineMin && engineMax && engineMin !== engineMax
       ? [`UE ${engineMin}–${engineMax}`]
@@ -126,9 +126,7 @@ export function mapOrbitalDetailToAssetFields(
     technical: stripHtml(detail.description?.technical),
     heroUrl,
     gallery:
-      galleryStrings.length > 0
-        ? JSON.stringify(galleryStrings.map((url) => ({ url })))
-        : null,
+      galleryStrings.length > 0 ? JSON.stringify(galleryStrings.map((url) => ({ url }))) : null,
     seller: typeof detail.owner?.name === 'string' ? detail.owner.name : null,
     priceCents,
     releaseDate: typeof detail.releaseDate === 'string' ? detail.releaseDate : null,

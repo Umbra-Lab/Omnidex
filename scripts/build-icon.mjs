@@ -130,7 +130,9 @@ async function buildIcns() {
 
 const icns = await buildIcns();
 writeFileSync(resolve(buildDir, 'icon.icns'), icns);
-console.log(`wrote build/icon.icns (${icns.length.toLocaleString()} bytes, ${ICNS_TYPES.length} frames)`);
+console.log(
+  `wrote build/icon.icns (${icns.length.toLocaleString()} bytes, ${ICNS_TYPES.length} frames)`,
+);
 
 // Save a preview so a human can sanity-check the design.
 writeFileSync(resolve(buildDir, 'icon.svg'), SVG);

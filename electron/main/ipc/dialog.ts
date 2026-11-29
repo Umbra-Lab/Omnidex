@@ -113,7 +113,10 @@ export function registerDialogIpc(): void {
     try {
       safePath = resolveWithin(path, roots, { allowMissing: true });
     } catch (err) {
-      return { ok: false, error: `refused to write outside allowed roots: ${(err as Error).message}` };
+      return {
+        ok: false,
+        error: `refused to write outside allowed roots: ${(err as Error).message}`,
+      };
     }
     try {
       await writeFile(safePath, contents ?? '', 'utf8');

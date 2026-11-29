@@ -15,6 +15,7 @@ pnpm build           # capsize CSS, then electron-vite build → out/ (main .mjs
 pnpm preview         # run the built app
 pnpm check           # tsc --noEmit over electron/tsconfig.main.json, tsconfig.preload.json, renderer-react/tsconfig.json (no Biome)
 pnpm lint            # biome lint ./electron ./renderer-react ./shared ./scripts
+pnpm format:check    # biome check with the linter off: formatting + import order, no writes (CI runs it)
 pnpm format          # biome format --write, same four dirs
 pnpm lint:fix        # biome check --write, same four dirs (lint + format + import sort); lint:fix:unsafe adds --unsafe
 pnpm test:run        # vitest, once (pnpm test = watch; pnpm test:coverage = what CI runs)
@@ -59,7 +60,7 @@ Helpers: `pnpm inspect-db`, `pnpm audit:dbs`, `pnpm bench:search` (Electron-as-n
 ### Hooks and CI
 
 - `.husky/pre-commit` runs `pnpm biome check --write --staged --no-errors-on-unmatched`. Unfixable violations block the commit. Biome writes its fixes to the working tree without staging them, so run `pnpm lint:fix` before committing. `pnpm install` wires the hook: `prepare` runs `husky`, which sets `core.hooksPath` to `.husky/_`. `--ignore-scripts` skips it; run `pnpm exec husky` by hand.
-- `.github/workflows/ci.yml` (push and PR to `main`, one Ubuntu job): `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm lint`, `pnpm check`, `pnpm test:coverage`. It builds no installers by design.
+- `.github/workflows/ci.yml` (push and PR to `main`, one Ubuntu job): `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm lint`, `pnpm format:check`, `pnpm check`, `pnpm test:coverage`. It builds no installers by design.
 - Commits follow Conventional Commits (`feat(scope):`, `fix(scope):`, `docs(scope):`).
 
 ## Architecture

@@ -44,9 +44,7 @@ function seedRow(slug: string, expiresAt: string, cachedData = '{"slug":"x"}'): 
 }
 
 function countRows(): number {
-  return (
-    db.prepare('SELECT COUNT(*) AS n FROM orbital_product_cache').get() as { n: number }
-  ).n;
+  return (db.prepare('SELECT COUNT(*) AS n FROM orbital_product_cache').get() as { n: number }).n;
 }
 
 beforeEach(() => {

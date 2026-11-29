@@ -121,9 +121,7 @@ export function parseClaudeLine(line: string): ClaudeLineOut {
       const kind = obj.subtype && obj.subtype !== 'success' ? ` ${String(obj.subtype)}` : '';
       return { ...EMPTY, sessionId, error: `Claude Code${kind || ' failed'}${detail}` };
     }
-    const usageObj = obj.usage as
-      | { input_tokens?: number; output_tokens?: number }
-      | undefined;
+    const usageObj = obj.usage as { input_tokens?: number; output_tokens?: number } | undefined;
     const usage: AskUsage = {
       inputTokens: usageObj?.input_tokens ?? null,
       outputTokens: usageObj?.output_tokens ?? null,
