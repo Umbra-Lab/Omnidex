@@ -132,6 +132,9 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Thumbnail extraction runs fewer child processes on small machines: one per
+  4 GB of RAM (at most four). Four at once could ask for ~6.5 GB at peak,
+  more than an 8 GB laptop has to spare.
 - Library Health's "N skipped" badge counts only folders the scan left out.
   Packs that were indexed but have no thumbnail or very long paths are warnings,
   and counting them made a library with no previews read as thousands skipped.
