@@ -18,6 +18,9 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Added
 
+- Rename a collection from its page header. Enter or clicking away saves,
+  Esc cancels, and the assets inside stay put. Before, fixing a typo meant
+  deleting the collection and rebuilding it. (#52)
 - `pnpm enrich-tags` writes search keywords for each pack (what it contains,
   setting, style, synonyms) with Claude through your own Claude Code login,
   never an API key. They are stored apart from your tags, ranked below them,
