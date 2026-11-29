@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewStatus } from '@/components/layout/StatusBar';
 import { Input } from '@/components/ui/input';
 import { AskPane } from '@/features/learn/AskPane';
+import { readPlaybackRate, savePlaybackRate } from '@/features/learn/playbackRate';
 import { pickResumeTarget, RESUME_LABEL } from '@/features/learn/resumeTarget';
 import { trpc } from '@/ipc/trpc';
 import { toAssetUrl } from '@/lib/assetUrl';
 import { cn } from '@/lib/cn';
-import { formatCount } from '@/lib/format';
+import { formatClock, formatCount, formatDuration, lessonTitle } from '@/lib/format';
 import { subtitlePairsWith } from '@/lib/subtitleStem';
 
 /**
@@ -29,21 +30,6 @@ import { subtitlePairsWith } from '@/lib/subtitleStem';
  */
 
 type ProgressFilter = 'all' | 'in_progress' | 'not_started' | 'completed';
-
-function formatDuration(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return '—';
-  const total = Math.round(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
-}
-
-function formatClock(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
 
 export function LearnView() {
   const courses = trpc.courses.list.useQuery();
@@ -353,7 +339,7 @@ function CourseDetail({
             </span>
             <span className="min-w-0">
               <span className="block truncate cap-14 text-surface-50">
-                {RESUME_LABEL[resume?.mode ?? 'start']} — {resumeTarget.rel_path.split('/').pop()}
+                {RESUME_LABEL[resume?.mode ?? 'start']} — {lessonTitle(resumeTarget.rel_path)}
               </span>
               {resume?.mode === 'resume' ? (
                 <span className="block font-mono cap-11 text-surface-400">
@@ -476,7 +462,9 @@ function ChapterList({
               ) : (
                 <Play size={12} className="shrink-0 text-surface-500" />
               )}
-              <span className="min-w-0 flex-1 truncate cap-14">{f.rel_path.split('/').pop()}</span>
+              <span className="min-w-0 flex-1 truncate cap-14" title={f.rel_path}>
+                {lessonTitle(f.rel_path)}
+              </span>
               {f.has_subtitle ? <Captions size={12} className="shrink-0 text-surface-500" /> : null}
               <span className="shrink-0 font-mono tabular-nums cap-11 text-surface-400">
                 {formatDuration(f.duration_seconds)}
@@ -587,7 +575,11 @@ function Player({
   // Seek once metadata is in — currentTime assignments before that are
   // discarded by the element.
   const onLoadedMetadata = useCallback(() => {
-    if (ref.current && startAt > 0) ref.current.currentTime = startAt;
+    if (!ref.current) return;
+    if (startAt > 0) ref.current.currentTime = startAt;
+    const rate = readPlaybackRate();
+    ref.current.defaultPlaybackRate = rate;
+    ref.current.playbackRate = rate;
   }, [startAt]);
 
   // A seek requested while this lesson is already loaded (a transcript hit or
@@ -660,6 +652,7 @@ function Player({
         style={{ maxHeight: '52vh' }}
         onLoadedMetadata={onLoadedMetadata}
         onError={() => setFailed(true)}
+        onRateChange={(e) => savePlaybackRate(e.currentTarget.playbackRate)}
         onPause={(e) => {
           const el = e.currentTarget;
           // The pause that precedes `ended` is onEnded's to save.

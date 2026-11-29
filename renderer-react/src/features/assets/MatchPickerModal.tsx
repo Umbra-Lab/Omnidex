@@ -63,13 +63,19 @@ export function MatchPickerModal({
 
   const candidates = trpc.orbital.candidates.useQuery(
     { folderName: queryText, limit: 12 },
-    { enabled: open && queryText.length > 0 },
+    // The list states the failure itself; no toast on top of the dialog.
+    { enabled: open && queryText.length > 0, meta: { errorToast: false } },
   );
 
   const match = trpc.orbital.match.useMutation({
-    onSuccess: () => {
+    onSuccess: (result) => {
       void utils.assets.get.invalidate(assetId);
       void utils.assets.listCards.invalidate();
+      // matched 0: the listing is gone from Orbital, so nothing was saved.
+      if (result.matched === 0) {
+        toast.error('That listing is no longer on Orbital. Pick another.');
+        return;
+      }
       toast.success('Marketplace match updated');
       onOpenChange(false);
     },

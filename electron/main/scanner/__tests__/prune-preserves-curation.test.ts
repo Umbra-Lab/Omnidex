@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Database } from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb, seedAsset } from '../../db/repos/__tests__/fixtures/test-db';
@@ -25,6 +27,10 @@ let db: Database;
 
 beforeEach(() => {
   db = createTestDb();
+  // The upsert writes scan_search_text, which this migration adds to the fixture schema.
+  db.exec(
+    readFileSync(resolve('electron/main/db/migrations/20261108000000_dcc_index.up.sql'), 'utf8'),
+  );
 });
 afterEach(() => {
   (db as unknown as { close: () => void }).close();
@@ -45,6 +51,7 @@ function scanUpsert(path: string, name: string, locationId = 1): void {
     'unreal_engine',
     'unreal_engine',
     null,
+    name,
   );
 }
 
@@ -98,6 +105,19 @@ describe('scan prune preserves curation', () => {
     expect(count('collection_items')).toBe(1);
     expect(count('asset_tags')).toBe(1);
     expect(count('asset_notes')).toBe(1);
+  });
+
+  it('does not keep a vanished pack for its FAB category tags alone', () => {
+    scanUpsert('/lib/Pack', 'Pack');
+    const id = (
+      db.prepare('SELECT id FROM assets WHERE file_path = ?').get('/lib/Pack') as { id: number }
+    ).id;
+    // The next FAB sync writes these back; they are not something the user typed.
+    db.prepare(
+      "INSERT INTO asset_tags (asset_id, tag, source) VALUES (?, 'props', 'official')",
+    ).run(id);
+    pruneAssetsNotIn(db, 1, ['/lib/Something-Else']);
+    expect(count('assets')).toBe(0);
   });
 
   it('re-scanning an unchanged library is a no-op for ids and curation', () => {
