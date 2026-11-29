@@ -124,6 +124,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Hardening: the app opens only media, documents and folders with their
+  default app. Anything inside a scan folder could be opened before, and
+  opening a program or shortcut (`.exe`, `.bat`, `.lnk`, `.command`) runs it.
+  A macOS `.app` folder is revealed instead of launched. (#61)
 - Removing a scan location while it was scanning no longer ends in a "scan
   failed" error. The scan went on writing rows for the removed location and
   failed on them; removing a location now stops its scan and its thumbnail
