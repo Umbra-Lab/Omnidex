@@ -139,6 +139,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Small-type overrides now take effect. `cn()` did not know the Capsize
+  `cap-N` classes, so a component given `cap-12` over a `cap-14` base kept
+  both and rendered at 14px. Small buttons, the sort control and select menus
+  now render at the size their call sites ask for.
 - Signing in to Epic for the FAB sync works from the app. The first sync, or
   one with a login a token refresh can't revive, opens a dialog: open Epic's
   sign-in page, paste the code it shows, and the sync runs. A first sync used
