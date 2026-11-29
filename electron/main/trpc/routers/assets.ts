@@ -80,6 +80,11 @@ export const assetsRouter = router({
       return true;
     }),
 
+  /** What deleting these assets takes with it, for the confirm dialog. */
+  removalImpact: publicProcedure
+    .input(idsSchema)
+    .query(({ input }) => assetsRepo.getAssetRemovalImpact(openDatabase(), input)),
+
   delete: publicProcedure
     .input(idsSchema)
     .mutation(({ input }) => assetsRepo.deleteAssets(openDatabase(), input)),
@@ -91,8 +96,8 @@ export const assetsRouter = router({
       Array.from(new Set(tagsRepo.getAssetTags(openDatabase(), input).map((t) => t.tag))),
     ),
 
-  // Replace the full user-tag set; re-serializes assets.tags so search + the
-  // tag filter see the change. Invalidate assets queries on the renderer after.
+  // Make the list the asset's whole tag set (any source); re-serializes
+  // assets.tags so search + the tag filter see the change. Invalidate assets queries on the renderer after.
   setTags: publicProcedure.input(setTagsSchema).mutation(({ input }) => {
     tagsRepo.setAssetTags(openDatabase(), input.assetId, input.tags);
     return true;

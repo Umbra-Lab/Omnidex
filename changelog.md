@@ -121,8 +121,81 @@ work that reached `main` through direct merges with no pull request, the commit.
   only ever raises a confident match. (12c2de5, f133764)
 - CI runs on `main`. The pre-commit hook passes when no staged file is one Biome
   handles. (#35)
+- Learn reads the length of fragmented MP4 lessons (DASH downloads, some screen
+  recorders). Their header says 0, so they showed as 0:00 and pulled the course
+  total down, and the 0 was kept on every later scan. The length now comes from
+  the fragment header or the segment index, or stays unknown. (#63)
+- Thumbnails no asset uses any more are deleted a minute after launch. A pack
+  that was renamed, moved or removed without notes, tags or collections left
+  its thumbnail behind for good, so the cache only grew. Only files over a day
+  old are removed. (#62)
 
 ### Fixed
+
+- Local thumbnails, preview images and course videos load on macOS and Linux.
+  Chromium took the first folder of every path (`Users`, `home`) as the URL's
+  host, so the protocol handler rebuilt a relative path and answered 403. Asset
+  URLs now carry a fixed `local` host, which also fixes Windows UNC paths.
+- Thumbnail extraction runs fewer child processes on small machines: one per
+  4 GB of RAM (at most four). Four at once could ask for ~6.5 GB at peak,
+  more than an 8 GB laptop has to spare.
+- Library Health's "N skipped" badge counts only folders the scan left out.
+  Packs that were indexed but have no thumbnail or very long paths are warnings,
+  and counting them made a library with no previews read as thousands skipped.
+  (#42)
+- Pre-migration database backups no longer pile up. Each update that ran a
+  migration left a full copy of the catalog (gigabytes once transcripts are
+  indexed) and none were ever deleted; after a clean upgrade only the newest
+  two are kept. A backup that fails part-way (disk full) is removed instead
+  of left truncated.
+- Adding a folder that is already in the library, spelled differently
+  (`E:\Packs\`, `e:/packs`), is refused with the name of the existing folder.
+  Two locations on one folder took each pack from the other on every scan, and
+  removing either deleted the notes, tags and collections on all of them. An
+  exact repeat used to fail with a raw database error. (#53)
+- Hardening: the app opens only media, documents and folders with their
+  default app. Anything inside a scan folder could be opened before, and
+  opening a program or shortcut (`.exe`, `.bat`, `.lnk`, `.command`) runs it.
+  A macOS `.app` folder is revealed instead of launched. (#61)
+- Removing a scan location while it was scanning no longer ends in a "scan
+  failed" error. The scan went on writing rows for the removed location and
+  failed on them; removing a location now stops its scan and its thumbnail
+  extraction, and the scan reports the folder as removed. (#60)
+- Learn: a library scan while a lesson was playing gave every lesson a new
+  id, so each progress save after it failed (an error toast every five
+  seconds) and the position was lost until the lesson was reopened. Lessons
+  now keep their id across scans, with their progress and transcript. (#59)
+- Tags stay together. A FAB sync replaced a pack's tags in search, the tag
+  filter and the card with its FAB categories, so your own tags on that pack
+  stopped matching; editing its tags afterwards dropped the FAB categories
+  instead. FAB categories are now stored as tags next to yours, and a one-time
+  repair restores both on libraries synced before. Removing an AI or FAB tag
+  in Manage tags now removes it; before, it came straight back. (#58)
+- Orbital enrichment respects what you decided in the Match view. The bulk run
+  no longer auto-matches a pack you dismissed, or to a listing you rejected,
+  and accepting a match that then fails (Orbital unreachable, listing gone) no
+  longer throws away your earlier rejections. (#57)
+- Removing assets from the library now says what actually happens. The next
+  scan of their folder adds them back as new assets, and the dialog counts the
+  notes, tags, favorites, collection entries, watch progress and match
+  decisions that go with them for good. Old Fab vault entries, which no scan
+  adds back, are called out as gone for good. The old text said they "will be
+  removed from your library". Removing more than about 32,000 assets at once
+  no longer fails. (#51)
+- Inspector notes no longer lose or misplace edits. A note typed just before
+  leaving the screen is saved instead of dropped. The previous asset's text and
+  stars no longer show (and get saved) on the next asset while its note loads.
+  Reopening an asset within 30 seconds shows the saved text, not the old one,
+  and merely focusing the field no longer writes an empty note. Editing text or
+  stars also no longer erases the tested-version and reminder lists that the
+  Unity ownership merge carries over. (#49)
+- A library sweep no longer reports folders as failed that scanned fine.
+  Starting "Refresh library" from the command palette while "Scan all" was
+  running ran a second sweep against the first. Each listed the other's
+  folders as "already running" failures, and the progress panel got two
+  starts and two finishes. A second request now joins the running sweep. A
+  sweep that reaches a folder whose own "Scan now" is still going waits for
+  that scan's result instead of failing it. (#50)
 
 - Unreal packs with joined-up names (`ModularSciFiCorridor`) are found by the
   words inside them ("corridor", "scifi") in the search box and the Oracle. The
