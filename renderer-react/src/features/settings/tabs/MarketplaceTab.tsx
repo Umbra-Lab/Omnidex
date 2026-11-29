@@ -59,6 +59,7 @@ export function MarketplaceTab() {
         return;
       }
       void utils.assets.invalidate();
+      void utils.fab.invalidate();
       toast.success(
         `FAB sync complete · ${formatCount(r.updated)} enriched, ${formatCount(r.unmatched)} unmatched`,
       );

@@ -29,6 +29,7 @@
     "extract-thumbs": "node scripts/run-electron.mjs electron . --extract-missing-thumbs",
     "enrich-orbital": "node scripts/run-electron.mjs electron . --enrich-orbital",
     "enrich-fab": "node scripts/run-electron.mjs electron . --enrich-fab",
+    "import-fab-library": "node scripts/run-electron.mjs electron . --import-fab-library",
     "enrich-tags": "node scripts/run-electron.mjs electron . --enrich-tags",
     "clear-ai-tags": "node scripts/run-electron.mjs electron . --clear-ai-tags",
     "bench:search": "node scripts/run-electron.mjs electron scripts/bench/search/run-all.mjs",

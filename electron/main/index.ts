@@ -58,6 +58,7 @@ const REFRESH_SCANS = process.argv.includes('--refresh-scans');
 const EXTRACT_THUMBS = process.argv.includes('--extract-missing-thumbs');
 const ENRICH_ORBITAL = process.argv.includes('--enrich-orbital');
 const ENRICH_FAB = process.argv.includes('--enrich-fab');
+const IMPORT_FAB_LIBRARY = process.argv.includes('--import-fab-library');
 const BACKFILL_COURSE_SOURCES = process.argv.includes('--backfill-course-sources');
 const ENRICH_TAGS = process.argv.includes('--enrich-tags');
 const CLEAR_AI_TAGS = process.argv.includes('--clear-ai-tags');
@@ -594,6 +595,10 @@ app.whenReady().then(() => {
     void runHeadless('fab', runEnrichFabAndQuit, headlessIo);
     return;
   }
+  if (IMPORT_FAB_LIBRARY) {
+    void runHeadless('fab', runImportFabLibraryAndQuit, headlessIo);
+    return;
+  }
   if (BACKFILL_COURSE_SOURCES) {
     void runHeadless('backfill', runBackfillCourseSourcesAndQuit, headlessIo);
     return;
@@ -944,6 +949,32 @@ async function runEnrichFabAndQuit(): Promise<number> {
     progressBus.off('progress', onProgress);
   }
   return exitCodeForFailures(fetchErrors);
+}
+
+/**
+ * `--import-fab-library <file.json>`: store a Fab library list exported from
+ * the Unreal editor's Fab plugin and match it to the scanned packs. Reads the
+ * file and writes only `fab_library_items`.
+ */
+async function runImportFabLibraryAndQuit(): Promise<number> {
+  // `pnpm import-fab-library -- <file>` forwards a literal `--`; step over it.
+  const argv = process.argv.filter((a) => a !== '--');
+  const file = flagValue(argv, '--import-fab-library');
+  if (!file || file.startsWith('--')) {
+    console.error('[fab] usage: --import-fab-library <path to the exported JSON list>');
+    return 1;
+  }
+  try {
+    const { importFabLibraryFile } = await import('./fab/library');
+    const r = await importFabLibraryFile(openDatabase(), file);
+    console.log(
+      `[fab] Fab library: ${r.total} listings, ${r.local} on this PC, ${r.maybe} maybe, ${r.fabOnly} on Fab only${r.skipped ? ` (${r.skipped} skipped: no id or title)` : ''}`,
+    );
+    return 0;
+  } catch (err) {
+    console.error('[fab]', (err as Error).message);
+    return 1;
+  }
 }
 
 /**
