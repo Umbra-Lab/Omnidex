@@ -18,6 +18,18 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Added
 
+- Rename a collection from its page header. Enter or clicking away saves,
+  Esc cancels, and the assets inside stay put. Before, fixing a typo meant
+  deleting the collection and rebuilding it. (#52)
+- `pnpm enrich-tags` writes search keywords for each pack (what it contains,
+  setting, style, synonyms) with Claude through your own Claude Code login,
+  never an API key. They are stored apart from your tags, ranked below them,
+  and `pnpm clear-ai-tags` removes them.
+- `scripts/oracle-mcp/golden.mjs` scores Oracle searches against a list of
+  real queries with known answers (hit@5), old behaviour against new.
+  `golden-gen.mjs` writes a starter query list from the most-rated packs you
+  own and from real transcript cues (each cue's three rarest words), skipping
+  words that do not pick out one pack.
 - Multi-select in the asset grid, table and collection views: click,
   Ctrl/Cmd-click, Shift-click ranges, Ctrl/Cmd-A for the filtered set, Esc to
   clear. A floating bar applies Favorite, New collection, Add tags and Remove to
@@ -87,6 +99,11 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Changed
 
+- Oracle searches relax step by step when a query finds fewer than five
+  results: asset and docs words prefix-match like the search box, a word with
+  no hits is corrected to the nearest word in the index, and transcript and
+  asset searches fall back to any of the words, ranked by BM25. Each
+  relaxation is named in a note above the results.
 - Navigation is three tabs: Library, Match and Learn. Collections and Library
   health moved into the sidebar. (#36)
 - Settings is a routed page (`/settings/<tab>`) instead of a dialog, so each tab
@@ -107,6 +124,18 @@ work that reached `main` through direct merges with no pull request, the commit.
   only ever raises a confident match. (12c2de5, f133764)
 - CI runs on `main`. The pre-commit hook passes when no staged file is one Biome
   handles. (#35)
+- With the inspector open, Escape in a confirm dialog, menu or picker closes
+  that dialog, as it should. The inspector caught Escape first, closed itself
+  behind the dialog and left the dialog open. The gallery's arrow keys also
+  leave an open menu alone. (#64)
+- Learn reads the length of fragmented MP4 lessons (DASH downloads, some screen
+  recorders). Their header says 0, so they showed as 0:00 and pulled the course
+  total down, and the 0 was kept on every later scan. The length now comes from
+  the fragment header or the segment index, or stays unknown. (#63)
+- Thumbnails no asset uses any more are deleted a minute after launch. A pack
+  that was renamed, moved or removed without notes, tags or collections left
+  its thumbnail behind for good, so the cache only grew. Only files over a day
+  old are removed. (#62)
 
 ### Fixed
 
@@ -116,6 +145,98 @@ work that reached `main` through direct merges with no pull request, the commit.
 - The asset context menu says "Open in File Explorer" on Windows, "Open in
   Finder" on macOS and "Open Folder" on Linux, instead of "Reveal in Finder"
   everywhere. It opens the pack folder, so it no longer says "reveal". (#54)
+- A failed action shows its error once, not twice: removing assets, deleting
+  a collection, removing from a collection, removing a scan folder, purging
+  thumbnails and saving the Ask settings. (#56)
+- In Add to collection, pressing Enter twice no longer creates the new
+  collection twice, and retrying after a failed add uses the collection the
+  first try created instead of leaving an empty one behind. A failure says
+  which step failed. (#55)
+- A restored window is always reachable. It used to come back where it was if
+  any pixel overlapped a display, and at its saved size even on a smaller
+  screen, so a window saved on a large monitor could open with its title bar
+  above the top of a laptop screen. Now the title bar must be on a display, the
+  window is shrunk to that display and nudged inside it, and otherwise it is
+  centred on the primary display.
+- Local thumbnails, preview images and course videos load on macOS and Linux.
+  Chromium took the first folder of every path (`Users`, `home`) as the URL's
+  host, so the protocol handler rebuilt a relative path and answered 403. Asset
+  URLs now carry a fixed `local` host, which also fixes Windows UNC paths.
+- Thumbnail extraction runs fewer child processes on small machines: one per
+  4 GB of RAM (at most four). Four at once could ask for ~6.5 GB at peak,
+  more than an 8 GB laptop has to spare.
+- Library Health's "N skipped" badge counts only folders the scan left out.
+  Packs that were indexed but have no thumbnail or very long paths are warnings,
+  and counting them made a library with no previews read as thousands skipped.
+  (#42)
+- Pre-migration database backups no longer pile up. Each update that ran a
+  migration left a full copy of the catalog (gigabytes once transcripts are
+  indexed) and none were ever deleted; after a clean upgrade only the newest
+  two are kept. A backup that fails part-way (disk full) is removed instead
+  of left truncated.
+- Adding a folder that is already in the library, spelled differently
+  (`E:\Packs\`, `e:/packs`), is refused with the name of the existing folder.
+  Two locations on one folder took each pack from the other on every scan, and
+  removing either deleted the notes, tags and collections on all of them. An
+  exact repeat used to fail with a raw database error. (#53)
+- Hardening: the app opens only media, documents and folders with their
+  default app. Anything inside a scan folder could be opened before, and
+  opening a program or shortcut (`.exe`, `.bat`, `.lnk`, `.command`) runs it.
+  A macOS `.app` folder is revealed instead of launched. (#61)
+- Removing a scan location while it was scanning no longer ends in a "scan
+  failed" error. The scan went on writing rows for the removed location and
+  failed on them; removing a location now stops its scan and its thumbnail
+  extraction, and the scan reports the folder as removed. (#60)
+- Learn: a library scan while a lesson was playing gave every lesson a new
+  id, so each progress save after it failed (an error toast every five
+  seconds) and the position was lost until the lesson was reopened. Lessons
+  now keep their id across scans, with their progress and transcript. (#59)
+- Tags stay together. A FAB sync replaced a pack's tags in search, the tag
+  filter and the card with its FAB categories, so your own tags on that pack
+  stopped matching; editing its tags afterwards dropped the FAB categories
+  instead. FAB categories are now stored as tags next to yours, and a one-time
+  repair restores both on libraries synced before. Removing an AI or FAB tag
+  in Manage tags now removes it; before, it came straight back. (#58)
+- Orbital enrichment respects what you decided in the Match view. The bulk run
+  no longer auto-matches a pack you dismissed, or to a listing you rejected,
+  and accepting a match that then fails (Orbital unreachable, listing gone) no
+  longer throws away your earlier rejections. (#57)
+- Removing assets from the library now says what actually happens. The next
+  scan of their folder adds them back as new assets, and the dialog counts the
+  notes, tags, favorites, collection entries, watch progress and match
+  decisions that go with them for good. Old Fab vault entries, which no scan
+  adds back, are called out as gone for good. The old text said they "will be
+  removed from your library". Removing more than about 32,000 assets at once
+  no longer fails. (#51)
+- Inspector notes no longer lose or misplace edits. A note typed just before
+  leaving the screen is saved instead of dropped. The previous asset's text and
+  stars no longer show (and get saved) on the next asset while its note loads.
+  Reopening an asset within 30 seconds shows the saved text, not the old one,
+  and merely focusing the field no longer writes an empty note. Editing text or
+  stars also no longer erases the tested-version and reminder lists that the
+  Unity ownership merge carries over. (#49)
+- A library sweep no longer reports folders as failed that scanned fine.
+  Starting "Refresh library" from the command palette while "Scan all" was
+  running ran a second sweep against the first. Each listed the other's
+  folders as "already running" failures, and the progress panel got two
+  starts and two finishes. A second request now joins the running sweep. A
+  sweep that reaches a folder whose own "Scan now" is still going waits for
+  that scan's result instead of failing it. (#50)
+
+- Unreal packs with joined-up names (`ModularSciFiCorridor`) are found by the
+  words inside them ("corridor", "scifi") in the search box and the Oracle. The
+  pack scanner now writes a split copy of the name for search, and existing
+  rows are filled once at startup instead of waiting for a rescan.
+- Subtitle files whose lines end in a doubled carriage return (CR CR LF), or
+  with no blank line between cues, were indexed as one cue holding the whole
+  transcript, which then crowded real cues out of search (949 files in one
+  library). Cues are now read line by line. Rescan to re-index them.
+- Oracle asset and docs searches no longer prefix-match common words: in
+  "do I have a corridor pack", `"a"*` and `"do"*` matched almost every pack, and
+  requiring "pack" hid packs whose names do not say it. Whole-word matches now
+  rank above partial ones, and "world scape" also tries "worldscape".
+- Oracle `search_assets` folds a copy of a pack kept under a short folder name
+  into the fully named copy when the marketplace title and size match.
 - Removing a scan location now says exactly what goes with it: how many assets
   leave the library, and how many notes, tagged assets, favorites and
   collection entries are deleted. The old dialog said the indexed assets would

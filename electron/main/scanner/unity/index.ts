@@ -3,6 +3,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, sep } from 'node:path';
 import type { Database } from 'better-sqlite3';
 import { pruneAssetsNotIn } from '../../db/repos/assets';
+import { buildSearchText } from '../search-text';
 import { dccFormatOf, isTextureMapName } from '../dcc-discovery';
 import { type AssetStoreInfo, readAssetStoreInfo } from './asset-store';
 import { foldDccRowsIntoUnity, unityClaims } from './ownership';
@@ -250,14 +251,6 @@ function dccSearchTerms(files: Array<{ name: string; relPath: string }>): string
   return [...tools, ...names].join(' ');
 }
 
-function searchText(parts: Array<string | null | undefined>): string {
-  return parts
-    .filter(Boolean)
-    .join(' ')
-    .replaceAll(/[_./@-]/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2');
-}
-
 interface StoredRow {
   id: number;
   guid: string | null;
@@ -400,7 +393,7 @@ export async function indexUnityProject(
       path: projectRoot,
       type: 'unity_project',
       size: totalSize,
-      searchText: searchText([
+      searchText: buildSearchText([
         info.name,
         assetsOnly ? 'unity assets folder' : 'unity project',
         settingsFrom ? repairZipName(basename(settingsFrom)) : null,
@@ -589,6 +582,8 @@ export async function indexUnityPackage(
     const dir = join(thumbnailRoot, 'unity');
     await mkdir(dir, { recursive: true });
     thumbnail = join(dir, `${createHash('sha1').update(packagePath).digest('hex')}.png`);
+    // Always rewrite, never reuse an existing file: the startup sweep keeps a
+    // file younger than a day, so a fresh mtime is what protects it.
     await writeFile(thumbnail, contents.preview);
   }
   const folders = new Set(
@@ -602,7 +597,7 @@ export async function indexUnityPackage(
       path: packagePath,
       type: 'unity_package',
       size: info.size,
-      searchText: searchText([
+      searchText: buildSearchText([
         name,
         'unity package',
         store?.title,
