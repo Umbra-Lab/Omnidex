@@ -59,6 +59,8 @@ const assetCount = () =>
 beforeEach(() => {
   h.db = createTestDb();
   (h.db as Database).exec('ALTER TABLE assets ADD COLUMN has_local_thumbnail INTEGER DEFAULT 0');
+  // The pack upsert also writes the DCC search text (asset-upsert.ts).
+  (h.db as Database).exec('ALTER TABLE assets ADD COLUMN scan_search_text TEXT');
   h.exists = true;
   h.releaseWalk = null;
 });
