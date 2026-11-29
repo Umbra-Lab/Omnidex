@@ -139,6 +139,13 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Signing in to Epic for the FAB sync works from the app. The first sync, or
+  one with a login a token refresh can't revive, opens a dialog: open Epic's
+  sign-in page, paste the code it shows, and the sync runs. A first sync used
+  to show terminal instructions (`pnpm enrich-fab --fab-token …`) in a toast,
+  and a stale login offered a link with nowhere to put the result. The CLI
+  now signs in on its first run instead of exiting.
+
 - Match says when Orbital Market can't be reached instead of "No candidate
   found", offers Try again, and disables "Not on Orbital" (and its D key) for
   that pack, since dismissing it would drop it from the queue on the strength
