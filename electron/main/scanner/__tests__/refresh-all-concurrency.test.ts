@@ -9,7 +9,7 @@ import type { ActionProgress } from '../../progress/bus';
  */
 const h = vi.hoisted(() => ({
   started: [] as number[],
-  release: new Map<number, () => void>(),
+  release: new Map<number, (error?: string) => void>(),
   running: new Map<number, Promise<unknown>>(),
   /** Locations that are gone (removed or switched off) by the time the sweep reaches them. */
   gone: new Set<number>(),
@@ -46,9 +46,9 @@ vi.mock('../pipeline', () => ({
     }
     h.started.push(id);
     const run = new Promise((resolve) => {
-      h.release.set(id, () => {
+      h.release.set(id, (error?: string) => {
         h.running.delete(id);
-        resolve(ok(id));
+        resolve(error ? { ...ok(id), completed_successfully: false, error } : ok(id));
       });
     });
     h.running.set(id, run);
@@ -142,5 +142,18 @@ describe('refreshAllScans concurrency', () => {
     expect(result.perLocation.map((p) => p.status)).toEqual(['Completed', 'Skipped']);
     expect(events.some((e) => e.phase === 'error')).toBe(false);
     expect(events.at(-1)?.phase).toBe('done');
+  });
+
+  it('skips, not fails, the folder being scanned when it is removed', async () => {
+    const sweep = refreshAllScans({ onProgress: () => {} });
+    await vi.waitFor(() => expect(h.release.has(1)).toBe(true));
+    h.gone.add(1); // removed mid-scan; stopLocation ends its scan unfinished
+    h.release.get(1)?.('Scan canceled');
+    await vi.waitFor(() => expect(h.release.has(2)).toBe(true));
+    h.release.get(2)?.();
+
+    const result = await sweep;
+    expect(result).toMatchObject({ succeeded: 1, failed: 0, skipped: 1 });
+    expect(result.perLocation.map((p) => p.status)).toEqual(['Skipped', 'Completed']);
   });
 });

@@ -100,6 +100,19 @@ async function runSweep(opts: RefreshOptions): Promise<RefreshResult> {
   // than scanned (switched off) or reported as failed (removed: "not found").
   const stillActive = db.prepare('SELECT 1 FROM scan_locations WHERE id = ? AND is_active = 1');
   let skipped = 0;
+  const recordSkip = (r: { id: number; name: string }, i: number) => {
+    skipped += 1;
+    perLocation.push({ id: r.id, name: r.name, status: 'Skipped', processed: 0, total: 0 });
+    emit({
+      action: 'refresh-scans',
+      phase: 'progress',
+      processed: i + 1,
+      total,
+      currentName: r.name,
+      locationId: r.id,
+      message: `SKIP [${r.id}] ${r.name}: removed or switched off during the sweep`,
+    });
+  };
 
   for (let i = 0; i < rows.length; i += 1) {
     const r = rows[i];
@@ -107,23 +120,7 @@ async function runSweep(opts: RefreshOptions): Promise<RefreshResult> {
     if (opts.signal?.aborted) break;
 
     if (stillActive.get(r.id) == null) {
-      skipped += 1;
-      perLocation.push({
-        id: r.id,
-        name: r.name,
-        status: 'Skipped',
-        processed: 0,
-        total: 0,
-      });
-      emit({
-        action: 'refresh-scans',
-        phase: 'progress',
-        processed: i + 1,
-        total,
-        currentName: r.name,
-        locationId: r.id,
-        message: `SKIP [${r.id}] ${r.name}: removed or switched off during the sweep`,
-      });
+      recordSkip(r, i);
       continue;
     }
 
@@ -166,6 +163,12 @@ async function runSweep(opts: RefreshOptions): Promise<RefreshResult> {
         message: `OK [${r.id}] ${r.name} — phase=${result.status} processed=${result.processed_items}/${result.total_items}`,
       });
     } catch (e) {
+      // Removed or switched off while it was the one scanning: stopLocation
+      // ends its scan unfinished, which is not a failure either.
+      if (stillActive.get(r.id) == null) {
+        recordSkip(r, i);
+        continue;
+      }
       failed += 1;
       const message = (e as Error).message;
       perLocation.push({
