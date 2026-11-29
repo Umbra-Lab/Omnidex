@@ -16,6 +16,7 @@ import {
   parseCues,
 } from './course-manifest';
 import { scanDccLocation } from './dcc-index';
+import { buildSearchText } from './search-text';
 import { decodeSubtitle } from './subtitles';
 import { findThumbnailSource } from './thumbnail-finder';
 import { extractThumbnailsIsolated, thumbnailLanes } from './thumbnail-pool';
@@ -223,6 +224,8 @@ async function scanLocation(
         folder.ecosystem,
         folder.ecosystem,
         contentFormat,
+        // Split camelCase names so "corridor" finds ModularSciFiCorridor (search-text.ts).
+        buildSearchText([folder.name]),
       );
       if (written.changes === 0) {
         // Another DCC or Unity location already owns this path. Leave its row alone and
