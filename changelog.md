@@ -130,6 +130,10 @@ work that reached `main` through direct merges with no pull request, the commit.
   instead. FAB categories are now stored as tags next to yours, and a one-time
   repair restores both on libraries synced before. Removing an AI or FAB tag
   in Manage tags now removes it; before, it came straight back. (#58)
+- Orbital enrichment respects what you decided in the Match view. The bulk run
+  no longer auto-matches a pack you dismissed, or to a listing you rejected,
+  and accepting a match that then fails (Orbital unreachable, listing gone) no
+  longer throws away your earlier rejections. (#57)
 - Removing assets from the library now says what actually happens. The next
   scan of their folder adds them back as new assets, and the dialog counts the
   notes, tags, favorites, collection entries, watch progress and match
