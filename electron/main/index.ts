@@ -43,7 +43,7 @@ import { registerGlobalHotkeys } from './native/hotkeys';
 import { registerNotificationIpc } from './native/notifications';
 import { enrichOrbital } from './orbital/enrich';
 import { type ActionProgress, progressBus } from './progress/bus';
-import { scanLocationsGeneration } from './scan-location-events';
+import { createRootsCache } from './scan-location-events';
 import { waitForBackgroundThumbnails } from './scanner/pipeline';
 import { refreshAllScans } from './scanner/refresh-all';
 import { backfillPackSearchText } from './scanner/search-text';
@@ -148,15 +148,11 @@ process.on('unhandledRejection', (reason) => {
 // The FAB sentinel row (id = -1, path 'FAB:VaultCache') is intentionally
 // excluded: it is not a real path, so realpathSync throws and we skip it.
 //
-// Roots are cached in-process (resolving + realpath'ing per request is wasteful)
-// but the cache is invalidated on a MISS so scan-location changes are picked up
-// without restarting: if a candidate isn't under any cached root we rebuild the
-// allowlist once and re-check before rejecting.
-// The cache is also dropped whenever scan locations change (see
-// scan-location-events.ts), so a folder that is removed or switched off stops
-// being served at once instead of at the next restart.
-let allowedRootsCache: { roots: string[]; generation: number } | null = null;
-
+// Roots are cached in-process (resolving + realpath'ing per request is
+// wasteful). The cache is dropped whenever scan locations change, so a folder
+// that is removed or switched off stops being served at once, and a miss may
+// rebuild it (throttled) for a folder that has come back on disk. See
+// createRootsCache in scan-location-events.ts.
 function buildAllowedRoots(): string[] {
   const roots = new Set<string>();
   // userData is always allowed (thumbnails live under it).
@@ -191,13 +187,7 @@ function buildAllowedRoots(): string[] {
   return [...roots];
 }
 
-function getAllowedRoots(forceRefresh = false): string[] {
-  const generation = scanLocationsGeneration();
-  if (forceRefresh || allowedRootsCache?.generation !== generation) {
-    allowedRootsCache = { roots: buildAllowedRoots(), generation };
-  }
-  return allowedRootsCache.roots;
-}
+const allowedRoots = createRootsCache(buildAllowedRoots);
 
 /**
  * Resolve a decoded asset path to its realpath and verify it is contained
@@ -210,8 +200,8 @@ function resolveContainedAssetPath(decodedPath: string): string | null {
   // already connect to that server and hand it the user's NTLM credentials.
   if (process.platform === 'win32' && isUncPath(decodedPath)) {
     if (
-      !isUncPathPermitted(decodedPath, getAllowedRoots()) &&
-      !isUncPathPermitted(decodedPath, getAllowedRoots(true))
+      !isUncPathPermitted(decodedPath, allowedRoots.get()) &&
+      !isUncPathPermitted(decodedPath, allowedRoots.afterMiss())
     ) {
       return null;
     }
@@ -225,10 +215,10 @@ function resolveContainedAssetPath(decodedPath: string): string | null {
   } catch {
     return null; // missing file / broken symlink / bad path
   }
-  if (isPathAllowed(real, getAllowedRoots())) return real;
-  // Cache miss: a scan location may have been added since we last built the
-  // allowlist. Rebuild once and re-check before rejecting.
-  if (isPathAllowed(real, getAllowedRoots(true))) return real;
+  if (isPathAllowed(real, allowedRoots.get())) return real;
+  // Cache miss: a folder that was off disk when the list was built may be
+  // back. afterMiss rebuilds (throttled) and re-checks before rejecting.
+  if (isPathAllowed(real, allowedRoots.afterMiss())) return real;
   return null;
 }
 
