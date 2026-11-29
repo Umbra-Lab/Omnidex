@@ -14,7 +14,7 @@
     "check": "tsc -p electron/tsconfig.main.json --noEmit && tsc -p electron/tsconfig.preload.json --noEmit && tsc -p renderer-react/tsconfig.json --noEmit",
     "format": "biome format --write ./electron ./renderer-react ./shared ./scripts",
     "lint": "biome lint ./electron ./renderer-react ./shared ./scripts",
-    "format:check": "biome check --linter-enabled=false ./electron ./renderer-react ./shared ./scripts",
+    "format:check": "biome check --linter-enabled=false ./electron ./renderer-react ./shared ./scripts ./tests ./electron.vite.config.ts ./playwright.config.ts ./vitest.config.ts",
     "lint:fix": "biome check --write ./electron ./renderer-react ./shared ./scripts",
     "lint:fix:unsafe": "biome check --write --unsafe ./electron ./renderer-react ./shared ./scripts",
     "test": "vitest",

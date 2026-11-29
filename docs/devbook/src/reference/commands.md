@@ -17,7 +17,7 @@ Every script in `package.json`. Many wrap their tool through `scripts/run-electr
 |---|---|
 | `pnpm check` | `tsc --noEmit` across the main, preload, and renderer tsconfigs. Types only — no linting. |
 | `pnpm lint` | Biome lint over `electron`, `renderer-react`, `shared`, `scripts` |
-| `pnpm format:check` | `biome check` with the linter off: formatting and import order only, no writes. CI runs it. |
+| `pnpm format:check` | `biome check` with the linter off: formatting and import order only, no writes, over the four lint directories plus `tests/` and the root configs. CI runs it. |
 | `pnpm lint:fix` | `biome check --write` — safe fixes, formatting, and import sorting |
 | `pnpm lint:fix:unsafe` | `biome check --write --unsafe` — also applies fixes that can change behavior. Review the diff. |
 | `pnpm format` | `biome format --write` |

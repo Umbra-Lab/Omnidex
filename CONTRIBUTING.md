@@ -128,4 +128,4 @@ By submitting a pull request you agree that your contribution is licensed under 
 
 ## CI
 
-CI (`.github/workflows/ci.yml`) is a single Ubuntu job that runs on push and PR to `main`: `pnpm install --frozen-lockfile --ignore-scripts`, then `pnpm lint`, `pnpm check`, and `pnpm test:coverage`. There is no build or packaging matrix in CI; installers are built locally (`pnpm package:mac` on macOS, `pnpm package` on Windows).
+CI (`.github/workflows/ci.yml`) is a single Ubuntu job that runs on push and PR to `main`: `pnpm install --frozen-lockfile --ignore-scripts`, then `pnpm lint`, `pnpm format:check`, `pnpm check`, and `pnpm test:coverage`. There is no build or packaging matrix in CI; installers are built locally (`pnpm package:mac` on macOS, `pnpm package` on Windows).

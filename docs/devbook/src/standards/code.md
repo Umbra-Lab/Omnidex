@@ -27,6 +27,8 @@ pnpm format
 pnpm lint:fix
 ```
 
+CI enforces formatting and import order with `pnpm format:check` (`biome check` with the linter off, over the same four directories plus `tests/` and the root `*.config.ts` files). Generated files that Biome would reformat, such as `capsize.generated.css` and the napi-rs `native/uasset/index.*`, are excluded in `biome.json`.
+
 `pnpm lint:fix` is `biome check --write`: safe fixes, formatting, and import sorting. `pnpm lint:fix:unsafe` adds `--unsafe`, which can change behavior, so read the diff.
 
 `pnpm install` wires `.husky/pre-commit` through the `prepare` script. The hook runs `biome check --write --staged --no-errors-on-unmatched` and blocks the commit on anything unfixable. Biome writes its fixes to the working tree without staging them, so run `pnpm lint:fix` before you commit. See [Commands](../reference/commands.md#native-and-install) if the hook is not wired.
