@@ -132,6 +132,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Library Health's "N skipped" badge counts only folders the scan left out.
+  Packs that were indexed but have no thumbnail or very long paths are warnings,
+  and counting them made a library with no previews read as thousands skipped.
+  (#42)
 - Pre-migration database backups no longer pile up. Each update that ran a
   migration left a full copy of the catalog (gigabytes once transcripts are
   indexed) and none were ever deleted; after a clean upgrade only the newest
