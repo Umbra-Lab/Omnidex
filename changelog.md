@@ -132,6 +132,12 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- A restored window is always reachable. It used to come back where it was if
+  any pixel overlapped a display, and at its saved size even on a smaller
+  screen, so a window saved on a large monitor could open with its title bar
+  above the top of a laptop screen. Now the title bar must be on a display, the
+  window is shrunk to that display and nudged inside it, and otherwise it is
+  centred on the primary display.
 - Local thumbnails, preview images and course videos load on macOS and Linux.
   Chromium took the first folder of every path (`Users`, `home`) as the URL's
   host, so the protocol handler rebuilt a relative path and answered 403. Asset
