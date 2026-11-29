@@ -139,6 +139,12 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Opening an asset's folder from a context menu or Library Health says why
+  when it can't (the pack moved, or its scan folder is paused) instead of
+  doing nothing. (#54)
+- The asset context menu says "Open in File Explorer" on Windows, "Open in
+  Finder" on macOS and "Open Folder" on Linux, instead of "Reveal in Finder"
+  everywhere. It opens the pack folder, so it no longer says "reveal". (#54)
 - A failed action shows its error once, not twice: removing assets, deleting
   a collection, removing from a collection, removing a scan folder, purging
   thumbnails and saving the Ask settings. (#56)
