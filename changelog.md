@@ -124,6 +124,10 @@ work that reached `main` through direct merges with no pull request, the commit.
   only ever raises a confident match. (12c2de5, f133764)
 - CI runs on `main`. The pre-commit hook passes when no staged file is one Biome
   handles. (#35)
+- With the inspector open, Escape in a confirm dialog, menu or picker closes
+  that dialog, as it should. The inspector caught Escape first, closed itself
+  behind the dialog and left the dialog open. The gallery's arrow keys also
+  leave an open menu alone. (#64)
 - Learn reads the length of fragmented MP4 lessons (DASH downloads, some screen
   recorders). Their header says 0, so they showed as 0:00 and pulled the course
   total down, and the 0 was kept on every later scan. The length now comes from
