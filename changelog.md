@@ -135,6 +135,9 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- A failed action shows its error once, not twice: removing assets, deleting
+  a collection, removing from a collection, removing a scan folder, purging
+  thumbnails and saving the Ask settings. (#56)
 - In Add to collection, pressing Enter twice no longer creates the new
   collection twice, and retrying after a failed add uses the collection the
   first try created instead of leaving an empty one behind. A failure says
