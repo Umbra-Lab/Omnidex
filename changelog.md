@@ -128,6 +128,20 @@ work that reached `main` through direct merges with no pull request, the commit.
   failed" error. The scan went on writing rows for the removed location and
   failed on them; removing a location now stops its scan and its thumbnail
   extraction, and the scan reports the folder as removed. (#60)
+- Learn: a library scan while a lesson was playing gave every lesson a new
+  id, so each progress save after it failed (an error toast every five
+  seconds) and the position was lost until the lesson was reopened. Lessons
+  now keep their id across scans, with their progress and transcript. (#59)
+- Tags stay together. A FAB sync replaced a pack's tags in search, the tag
+  filter and the card with its FAB categories, so your own tags on that pack
+  stopped matching; editing its tags afterwards dropped the FAB categories
+  instead. FAB categories are now stored as tags next to yours, and a one-time
+  repair restores both on libraries synced before. Removing an AI or FAB tag
+  in Manage tags now removes it; before, it came straight back. (#58)
+- Orbital enrichment respects what you decided in the Match view. The bulk run
+  no longer auto-matches a pack you dismissed, or to a listing you rejected,
+  and accepting a match that then fails (Orbital unreachable, listing gone) no
+  longer throws away your earlier rejections. (#57)
 - Removing assets from the library now says what actually happens. The next
   scan of their folder adds them back as new assets, and the dialog counts the
   notes, tags, favorites, collection entries, watch progress and match
