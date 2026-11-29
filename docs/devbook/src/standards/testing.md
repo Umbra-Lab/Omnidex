@@ -15,7 +15,7 @@ Test Files  46 passed | 3 skipped (49)
 pnpm test:electron
 ```
 
-CI runs `pnpm lint`, `pnpm check`, and `pnpm test:coverage` on Ubuntu. It installs with `--ignore-scripts`, so there is no native rebuild — which is why unit tests use `node:sqlite` rather than `better-sqlite3`.
+CI runs `pnpm lint`, `pnpm format:check`, `pnpm check`, and `pnpm test:coverage` on Ubuntu. It installs with `--ignore-scripts`, so there is no native rebuild — which is why unit tests use `node:sqlite` rather than `better-sqlite3`.
 
 ## What to test
 

@@ -28,13 +28,7 @@
 // that is intentionally deferred (no CI, per project constraints).
 
 import { execSync } from 'node:child_process';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  realpathSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -140,6 +134,4 @@ run('pnpm run build');
 const publishFlag = publish ? '--publish always' : '--publish never';
 run(`electron-builder --win --x64 ${publishFlag}`);
 
-console.log(
-  `\n[package-win] done — see dist-installer/ for Omnidex-Setup-*.exe (x64).`,
-);
+console.log(`\n[package-win] done — see dist-installer/ for Omnidex-Setup-*.exe (x64).`);
