@@ -32,6 +32,7 @@ beforeEach(() => {
       rel_path TEXT NOT NULL, abs_path TEXT NOT NULL, kind TEXT NOT NULL,
       chapter TEXT, order_index INTEGER NOT NULL DEFAULT 0,
       size_bytes INTEGER NOT NULL DEFAULT 0, duration_seconds REAL,
+      transcript_signature TEXT,
       UNIQUE (asset_id, rel_path),
       FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE CASCADE);
     CREATE TABLE course_progress (
