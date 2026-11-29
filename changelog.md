@@ -139,6 +139,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- The course play card offers the next unfinished lesson ("Up next") after you
+  finish one, instead of falling back to lesson 1, and "Watch again" once every
+  lesson is done. Opening a finished lesson starts it from the top rather than
+  at its last frame, and rewatching it no longer un-ticks it. (#39)
 - Ask this course keeps working after a question fails. The failed question
   went into the next request's history, giving two user turns in a row, which
   many local chat templates reject; every later question then failed too. Only
