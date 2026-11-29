@@ -39,6 +39,8 @@ export interface RefreshResult {
   locations: number;
   succeeded: number;
   failed: number;
+  /** Removed or switched off after the sweep started; neither scanned nor failed. */
+  skipped: number;
   perLocation: RefreshPerLocation[];
 }
 
@@ -93,10 +95,37 @@ async function runSweep(opts: RefreshOptions): Promise<RefreshResult> {
   };
   opts.signal?.addEventListener('abort', onAbort);
 
+  // The list is read once, but a sweep can run for a long time. A folder
+  // removed or switched off while an earlier one scanned is skipped rather
+  // than scanned (switched off) or reported as failed (removed: "not found").
+  const stillActive = db.prepare('SELECT 1 FROM scan_locations WHERE id = ? AND is_active = 1');
+  let skipped = 0;
+
   for (let i = 0; i < rows.length; i += 1) {
     const r = rows[i];
     if (!r) continue;
     if (opts.signal?.aborted) break;
+
+    if (stillActive.get(r.id) == null) {
+      skipped += 1;
+      perLocation.push({
+        id: r.id,
+        name: r.name,
+        status: 'Skipped',
+        processed: 0,
+        total: 0,
+      });
+      emit({
+        action: 'refresh-scans',
+        phase: 'progress',
+        processed: i + 1,
+        total,
+        currentName: r.name,
+        locationId: r.id,
+        message: `SKIP [${r.id}] ${r.name}: removed or switched off during the sweep`,
+      });
+      continue;
+    }
 
     emit({
       action: 'refresh-scans',
@@ -172,7 +201,7 @@ async function runSweep(opts: RefreshOptions): Promise<RefreshResult> {
     message: 'complete',
   });
 
-  return { locations: total, succeeded, failed, perLocation };
+  return { locations: total, succeeded, failed, skipped, perLocation };
 }
 
 /**
