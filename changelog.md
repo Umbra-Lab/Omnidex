@@ -124,6 +124,13 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Removing assets from the library now says what actually happens. The next
+  scan of their folder adds them back as new assets, and the dialog counts the
+  notes, tags, favorites, collection entries, watch progress and match
+  decisions that go with them for good. Old Fab vault entries, which no scan
+  adds back, are called out as gone for good. The old text said they "will be
+  removed from your library". Removing more than about 32,000 assets at once
+  no longer fails. (#51)
 - Inspector notes no longer lose or misplace edits. A note typed just before
   leaving the screen is saved instead of dropped. The previous asset's text and
   stars no longer show (and get saved) on the next asset while its note loads.
