@@ -55,15 +55,15 @@ One row per file inside a course. `UNIQUE (asset_id, rel_path)`.
 | `chapter`, `order_index` | Derived from folder layout and author numbering |
 | `size_bytes`, `duration_seconds` | Read during manifest building |
 
-```admonish danger title="Ids are reassigned on every scan"
-Re-scanning deletes and reinserts these rows, so `course_files.id` is not stable across scans. Anything referencing it must cascade or be re-derived.
+```admonish note title="Ids are stable across scans"
+A re-scan upserts on `(asset_id, rel_path)` and deletes only files that are gone, so a lesson keeps its `id`. Anything referencing it must still cascade, because a removed or renamed file takes its row with it.
 ```
 
 ### `course_progress`
 
 `file_id` primary key, cascading from `course_files`. Holds `position_seconds`, `completed`, `updated_at`.
 
-Carried across a re-scan by `rel_path`, since ids change.
+Survives a re-scan because the lesson keeps its id; deleted with the lesson when its file is gone.
 
 ### `transcript_cues`
 
@@ -101,7 +101,7 @@ ORDER BY rank
 
 | Table | Holds |
 |---|---|
-| `asset_tags` | `asset_id`, `tag`, `tag_type`, `confidence`, `source` |
+| `asset_tags` | `asset_id`, `tag`, `tag_type`, `confidence`, `source` (`user`, `ai`, or `official` for FAB categories). The one tag store: `assets.tags` is a JSON mirror for FTS and the tag filter, rebuilt from these rows by `tagMirrorWriter`. Never write the mirror directly. |
 | `asset_notes` | Free-text note per asset |
 | `collections` | `name`, `description`, `color`, `icon`, `is_smart`, `smart_filter` |
 | `collection_items` | Membership |
@@ -115,7 +115,7 @@ ORDER BY rank
 | `orbital_product_cache`, `orbital_catalog_index`, `orbital_catalog_sync` | Marketplace cache, 24-hour TTL |
 | `fab_library_items`, `fab_assets`, `fab_metadata` | Epic FAB import |
 | `app_settings`, `settings` | Persisted settings |
-| `assets_fts` | FTS5 over pack names and marketplace titles, BM25-weighted to favour the name |
+| `assets_fts` | FTS5 over pack names, marketplace text, the split scan name (`scan_search_text`) and AI keywords (`ai_tags`), BM25-weighted to favour the name |
 | `_omnidex_migrations` | Applied migrations |
 
 ## Legacy

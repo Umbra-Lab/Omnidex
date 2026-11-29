@@ -2,6 +2,7 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
 import { openDatabase } from '../db';
+import { officialTagsWriter } from '../db/repos/tags';
 import { type ActionProgress, emitProgress } from '../progress/bus';
 
 /**
@@ -580,10 +581,17 @@ export async function enrichFab(opts: EnrichFabOptions = {}): Promise<EnrichFabR
        orbital_source_url = ?,
        orbital_supported_versions = ?,
        orbital_categories = ?,
-       orbital_last_checked_timestamp = ?,
-       tags = COALESCE(?, tags)
+       orbital_last_checked_timestamp = ?
      WHERE id = ?`,
   );
+  // Category tags are rows in asset_tags (source 'official'), never a direct
+  // write to the assets.tags mirror: that dropped the person's own tags from
+  // search and the tag filter. See officialTagsWriter.
+  const writeOfficialTags = officialTagsWriter(db);
+  const applyItem = db.transaction((id: number, values: unknown[], tags: string[]) => {
+    updateStmt.run(...values, id);
+    writeOfficialTags(id, tags);
+  });
 
   let updated = 0;
   let unmatched = 0;
@@ -662,19 +670,21 @@ export async function enrichFab(opts: EnrichFabOptions = {}): Promise<EnrichFabR
     const assetType = FAB_LISTING_TYPE_MAP[listingType] ?? (listingType || 'Asset');
     const fabId = extractFabListingId(item);
 
-    updateStmt.run(
-      fabId,
-      assetType,
-      item.title ?? null,
-      item.description ?? null,
-      item.seller ?? null,
-      thumbnailUrl,
-      item.url ?? null,
-      engineVersions.length > 0 ? JSON.stringify(engineVersions) : null,
-      categories.length > 0 ? JSON.stringify(categories) : null,
-      now,
-      tags.length > 0 ? JSON.stringify(tags) : null,
+    applyItem(
       row.id,
+      [
+        fabId,
+        assetType,
+        item.title ?? null,
+        item.description ?? null,
+        item.seller ?? null,
+        thumbnailUrl,
+        item.url ?? null,
+        engineVersions.length > 0 ? JSON.stringify(engineVersions) : null,
+        categories.length > 0 ? JSON.stringify(categories) : null,
+        now,
+      ],
+      tags,
     );
     updated += 1;
   }
