@@ -239,6 +239,7 @@ vi.mock('../../fab/watcher', () => ({
 
 import type { ActionProgress } from '../../progress/bus';
 import { progressBus } from '../../progress/bus';
+import { scanLocationsGeneration } from '../../scan-location-events';
 // Import AFTER the mocks are registered so the router graph binds to them.
 import { appRouter } from '../router';
 
@@ -585,6 +586,28 @@ describe('scanLocations router', () => {
     await caller.scanLocations.delete(id);
     expect(stopLocation).toHaveBeenCalledWith(id);
     expect(await caller.scanLocations.get(id)).toBeNull();
+  });
+
+  // The asset-protocol allowlist rebuilds when this moves, so a removed or
+  // switched-off folder stops being served without a restart.
+  it('signals a scan-location change on every write', async () => {
+    let seen = scanLocationsGeneration();
+    const changed = () => {
+      const now = scanLocationsGeneration();
+      const moved = now !== seen;
+      seen = now;
+      return moved;
+    };
+    const id = await caller.scanLocations.create(fullLocation);
+    expect(changed()).toBe(true);
+    await caller.scanLocations.setActive({ id, is_active: false });
+    expect(changed()).toBe(true);
+    await caller.scanLocations.update({ id, name: 'Renamed' });
+    expect(changed()).toBe(true);
+    await caller.scanLocations.get(id);
+    expect(changed()).toBe(false);
+    await caller.scanLocations.delete(id);
+    expect(changed()).toBe(true);
   });
 });
 
