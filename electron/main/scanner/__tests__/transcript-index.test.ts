@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Database } from 'better-sqlite3';
@@ -74,8 +74,9 @@ describe('indexCourseSubtitles', () => {
     const sub = sidecar(SRT_A, new Date('2026-01-01T00:00:00Z'));
     expect(await indexCourseSubtitles(db, courseId, [sub])).toEqual({ cues: 1, unchanged: 0 });
     expect(cueTexts()).toEqual(['enable Nanite']);
+    const st = statSync(sub.absPath);
     expect(transcriptSignature(db, fileId())).toBe(
-      transcriptSignatureOf(SRT_A.length, Date.parse('2026-01-01T00:00:00Z')),
+      transcriptSignatureOf(SRT_A.length, Date.parse('2026-01-01T00:00:00Z'), st.ctimeMs),
     );
   });
 
@@ -87,6 +88,33 @@ describe('indexCourseSubtitles', () => {
     expect(await indexCourseSubtitles(db, courseId, [sub])).toEqual({ cues: 0, unchanged: 1 });
     // Same rows, not deleted and re-inserted.
     expect(db.prepare('SELECT id FROM transcript_cues').all()).toEqual(before);
+  });
+
+  it('still skips after a re-scan rewrites the manifest', async () => {
+    const sub = sidecar(SRT_A, new Date('2026-01-01T00:00:00Z'));
+    await indexCourseSubtitles(db, courseId, [sub]);
+    // The manifest upsert must keep the signature on the surviving row.
+    replaceCourseManifest(db, courseId, [
+      {
+        ...sub,
+        kind: 'subtitle',
+        chapter: null,
+        orderIndex: 0,
+        sizeBytes: SRT_A.length,
+        durationSeconds: null,
+      },
+    ]);
+    expect(await indexCourseSubtitles(db, courseId, [sub])).toEqual({ cues: 0, unchanged: 1 });
+  });
+
+  it('re-indexes a rewrite that restores the old size and mtime', async () => {
+    const mtime = new Date('2026-01-01T00:00:00Z');
+    await indexCourseSubtitles(db, courseId, [sidecar(SRT_A, mtime)]);
+    // A copy that keeps timestamps: same size, same mtime, new content.
+    await new Promise((r) => setTimeout(r, 20));
+    const same = SRT_A.replace('Nanite', 'Lumen!');
+    await indexCourseSubtitles(db, courseId, [sidecar(same, mtime)]);
+    expect(cueTexts()).toEqual(['enable Lumen!']);
   });
 
   it('re-indexes when the sidecar is rewritten', async () => {

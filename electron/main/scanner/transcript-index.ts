@@ -10,9 +10,15 @@ import { decodeSubtitle } from './subtitles';
  */
 export const TRANSCRIPT_FORMAT = 1;
 
-/** What a sidecar looks like on disk, for skipping unchanged ones. */
-export function transcriptSignatureOf(size: number, mtimeMs: number): string {
-  return `v${TRANSCRIPT_FORMAT}:${size}:${Math.trunc(mtimeMs)}`;
+/**
+ * What a sidecar looks like on disk, for skipping unchanged ones. ctime is in
+ * it because size and mtime alone can match after a rewrite: a copy or unzip
+ * that keeps timestamps, or a 2-second FAT clock. Nothing can set ctime back,
+ * so any content write changes it (a rename or chmod does too, which only
+ * costs one re-index).
+ */
+export function transcriptSignatureOf(size: number, mtimeMs: number, ctimeMs: number): string {
+  return `v${TRANSCRIPT_FORMAT}:${size}:${Math.trunc(mtimeMs)}:${Math.trunc(ctimeMs)}`;
 }
 
 export interface SubtitleFile {
@@ -24,7 +30,7 @@ export interface SubtitleFile {
  * Parse a course's subtitle sidecars into `transcript_cues`. Call after the
  * manifest commit so each sidecar has a `course_files` row to attach cues to.
  *
- * A sidecar whose size and modification time match what was indexed last time
+ * A sidecar whose size and timestamps match what was indexed last time
  * is skipped without being read. Every re-scan used to rewrite every cue in the
  * library, and the FTS index with it.
  */
@@ -42,7 +48,7 @@ export async function indexCourseSubtitles(
     if (!fileRow) continue;
     try {
       const st = await stat(sub.absPath);
-      const signature = transcriptSignatureOf(st.size, st.mtimeMs);
+      const signature = transcriptSignatureOf(st.size, st.mtimeMs, st.ctimeMs);
       if (coursesRepo.transcriptSignature(db, fileRow.id) === signature) {
         unchanged += 1;
         continue;

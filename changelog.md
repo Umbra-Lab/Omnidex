@@ -140,7 +140,7 @@ work that reached `main` through direct merges with no pull request, the commit.
 ### Fixed
 
 - A re-scan no longer re-reads and re-indexes every subtitle in the library.
-  A sidecar whose size and modification time are unchanged since it was last
+  A sidecar whose size and timestamps are unchanged since it was last
   indexed is skipped, so re-scanning a large course library does far less disk
   and database work. The first scan after updating indexes every sidecar once.
 - The Learn course list narrows with the window (280 to 420px), so at 1024px

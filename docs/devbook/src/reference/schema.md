@@ -54,7 +54,7 @@ One row per file inside a course. `UNIQUE (asset_id, rel_path)`.
 | `kind` | `video`, `subtitle`, or `doc` |
 | `chapter`, `order_index` | Derived from folder layout and author numbering |
 | `size_bytes`, `duration_seconds` | Read during manifest building |
-| `transcript_signature` | Subtitle rows only: parser version, size and mtime when its cues were last indexed. A re-scan skips a sidecar whose signature matches. NULL means not indexed yet; a migration that rebuilds `transcript_cues` must reset it. |
+| `transcript_signature` | Subtitle rows only: parser version, size, mtime and ctime when its cues were last indexed. A re-scan skips a sidecar whose signature matches. NULL means not indexed yet; a migration that rebuilds `transcript_cues` must reset it. |
 
 ```admonish note title="Ids are stable across scans"
 A re-scan upserts on `(asset_id, rel_path)` and deletes only files that are gone, so a lesson keeps its `id`. Anything referencing it must still cascade, because a removed or renamed file takes its row with it.
