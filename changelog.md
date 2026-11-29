@@ -139,6 +139,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- The library toolbar and the selection bar fit a narrow grid column (a small
+  window with the inspector open). The bar no longer wraps each label onto two
+  or three lines, and the Grid/Table switch is no longer pushed under the
+  inspector. Below about 670px the labels become icon tooltips.
 - The command palette's "Type a command or search…" box searches the library: any
   text offers "Search the library for …", which opens Assets with that query.
   It used to answer an asset name with "No matches." The asset search box also
