@@ -187,8 +187,10 @@ vi.mock('../../scanner/refresh-all', () => ({
 }));
 
 const activeScanCount = vi.fn(() => 3);
+const stopLocation = vi.fn((_id: number) => {});
 vi.mock('../../scanner/pipeline', () => ({
   activeScanCount: () => activeScanCount(),
+  stopLocation: (id: number) => stopLocation(id),
 }));
 
 const orbitalSvc = {
@@ -572,6 +574,18 @@ describe('scanLocations router', () => {
     await caller.scanLocations.delete(id);
     expect(await caller.scanLocations.get(id)).toBeNull();
   });
+
+  it('delete stops the scan and thumbnails of that location before removing it', async () => {
+    const id = await caller.scanLocations.create(fullLocation);
+    stopLocation.mockClear();
+    stopLocation.mockImplementationOnce((locationId: number) => {
+      // Stopped while the location still exists.
+      expect(db.prepare('SELECT id FROM scan_locations WHERE id = ?').get(locationId)).toBeTruthy();
+    });
+    await caller.scanLocations.delete(id);
+    expect(stopLocation).toHaveBeenCalledWith(id);
+    expect(await caller.scanLocations.get(id)).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -626,6 +640,36 @@ describe('orbital router delegation', () => {
 
     await caller.orbital.match({ assetId: 12, slug: 'pick-me' });
     expect(orbitalSvc.enrichOneOrbital).toHaveBeenLastCalledWith(12, 'pick-me');
+  });
+
+  it('keeps the rejections when the match did not land', async () => {
+    db.prepare(
+      "INSERT INTO orbital_match_rejections (asset_id, product_slug) VALUES (12, 'no')",
+    ).run();
+    const left = () =>
+      (db.prepare('SELECT COUNT(*) AS n FROM orbital_match_rejections').get() as { n: number }).n;
+
+    orbitalSvc.enrichOneOrbital.mockResolvedValueOnce({
+      total: 1,
+      matched: 0,
+      unmatched: 1,
+      failed: 0,
+    } as never);
+    await caller.orbital.match({ assetId: 12, slug: 'gone' });
+    expect(left()).toBe(1);
+
+    orbitalSvc.enrichOneOrbital.mockRejectedValueOnce(new Error('Orbital unreachable'));
+    await expect(caller.orbital.match({ assetId: 12, slug: 'yes' })).rejects.toThrow();
+    expect(left()).toBe(1);
+
+    orbitalSvc.enrichOneOrbital.mockResolvedValueOnce({
+      total: 1,
+      matched: 1,
+      unmatched: 0,
+      failed: 0,
+    } as never);
+    await caller.orbital.match({ assetId: 12, slug: 'yes' });
+    expect(left()).toBe(0);
   });
 
   it('candidates is a read query that forwards folderName + limit to the matcher', async () => {
