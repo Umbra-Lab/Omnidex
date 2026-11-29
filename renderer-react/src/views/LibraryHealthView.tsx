@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { trpc } from '@/ipc/trpc';
 import { cn } from '@/lib/cn';
 import { formatCount } from '@/lib/format';
+import { openFolder } from '@/lib/openFolder';
 
 type DiagnosticKind =
   | 'archive-only'
@@ -72,16 +73,28 @@ const KIND_ORDER: readonly DiagnosticKind[] = [
   'unreadable-folder',
 ];
 
+/**
+ * Kinds where the scanner left something out of the library. The other two
+ * (no thumbnail, long paths) were indexed and only carry a warning, so they
+ * must not swell the "skipped" count: a library whose packs simply have no
+ * preview read as "2,000 skipped".
+ */
+const SKIPPED_KINDS: ReadonlySet<DiagnosticKind> = new Set([
+  'archive-only',
+  'depth-limit-abandoned',
+  'unreadable-folder',
+]);
+
 function openLocation(path: string) {
-  void window.omnidex?.shell?.openFileLocation(path);
+  void openFolder(path);
 }
 
 /**
  * Library Health — the account of what the last scan could NOT index.
  *
  * The point of this view is that a missing card and an empty folder used to
- * look identical. Every row here is something the scanner deliberately
- * skipped, paired with the reason and the fix.
+ * look identical. Every row here is something the scanner skipped or could
+ * only partly process, paired with the reason and the fix.
  */
 export function LibraryHealthView() {
   const [selected, setSelected] = useState<DiagnosticKind | null>(null);
@@ -93,6 +106,10 @@ export function LibraryHealthView() {
 
   const counts = new Map<string, number>((summary.data ?? []).map((r) => [r.kind, r.count]));
   const total = (summary.data ?? []).reduce((sum, r) => sum + r.count, 0);
+  const skipped = (summary.data ?? []).reduce(
+    (sum, r) => sum + (SKIPPED_KINDS.has(r.kind as DiagnosticKind) ? r.count : 0),
+    0,
+  );
   const selectedMeta = selected ? KINDS[selected] : null;
 
   return (
@@ -100,10 +117,10 @@ export function LibraryHealthView() {
       <PageHeader
         title="Library health"
         icon={Activity}
-        description="What the last scan could not index, and why."
+        description="What the last scan could not index or fully process, and why."
         actions={
-          <Badge variant={total > 0 ? 'outline' : 'default'} className="font-mono tabular-nums">
-            {formatCount(total)} skipped
+          <Badge variant={skipped > 0 ? 'outline' : 'default'} className="font-mono tabular-nums">
+            {formatCount(skipped)} skipped
           </Badge>
         }
       />
@@ -127,7 +144,9 @@ export function LibraryHealthView() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Five kinds: 3 + 2 at 1024px, one row from 1280px. Four columns left
+              "Could not be read" alone on a second row. */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {KIND_ORDER.map((kind) => {
               const meta = KINDS[kind];
               const Icon = meta.icon;
@@ -152,10 +171,13 @@ export function LibraryHealthView() {
                     <Icon size={14} aria-hidden />
                     <span className="cap-11 uppercase tracking-wide">{meta.label}</span>
                   </div>
-                  <div className="mt-2 font-mono cap-23 font-semibold tabular-nums text-surface-50">
+                  {/* Capsize trims each line to cap height, so margins here are
+                      the whole gap between lines of text: mt-1 left the count
+                      touching its description. */}
+                  <div className="mt-3 font-mono cap-23 font-semibold tabular-nums text-surface-50">
                     {formatCount(count)}
                   </div>
-                  <p className="mt-1 cap-11 text-surface-500">{meta.cause}</p>
+                  <p className="mt-2.5 cap-11-prose text-surface-500">{meta.cause}</p>
                 </button>
               );
             })}

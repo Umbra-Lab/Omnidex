@@ -71,7 +71,9 @@ const events = {
 const shellBridge = {
   openPath: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('omnidex:shell:open-path', path),
-  openFileLocation: (path: string): Promise<{ ok: boolean; error?: string }> =>
+  openFileLocation: (
+    path: string,
+  ): Promise<{ ok: boolean; error?: string; openedParent?: boolean }> =>
     ipcRenderer.invoke('omnidex:shell:open-file-location', path),
   openExternal: (url: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('omnidex:shell:open-external', url),
@@ -121,9 +123,10 @@ function fileUrl(absolutePath: string): string {
     return absolutePath;
   }
   const normalized = absolutePath.replace(/\\/g, '/');
+  const rooted = normalized.startsWith('/') ? normalized : `/${normalized}`;
   // Keep in sync with the copy in electron/main/asset-protocol.ts encodeAssetUrl; a source-parity test in asset-protocol.test.ts enforces this.
   // encodeURI leaves # and ? alone; they would start a fragment/query and truncate the path.
-  return `omnidex-asset:///${encodeURI(normalized).replace(/#/g, '%23').replace(/\?/g, '%3F')}`;
+  return `omnidex-asset://local${encodeURI(rooted).replace(/#/g, '%23').replace(/\?/g, '%3F')}`;
 }
 
 interface SerializedMenuItem {
