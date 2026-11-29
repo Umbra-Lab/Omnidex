@@ -132,6 +132,11 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Pre-migration database backups no longer pile up. Each update that ran a
+  migration left a full copy of the catalog (gigabytes once transcripts are
+  indexed) and none were ever deleted; after a clean upgrade only the newest
+  two are kept. A backup that fails part-way (disk full) is removed instead
+  of left truncated.
 - Adding a folder that is already in the library, spelled differently
   (`E:\Packs\`, `e:/packs`), is refused with the name of the existing folder.
   Two locations on one folder took each pack from the other on every scan, and
