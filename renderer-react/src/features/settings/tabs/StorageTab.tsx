@@ -43,7 +43,8 @@ export function StorageTab() {
         { description: 'They regenerate the next time these folders are scanned.' },
       );
     },
-    onError: (err) => toast.error(err.message),
+    // No onError: it runs inside a confirm, and the app-wide toast already
+    // shows err.message once (a handler here made it twice).
   });
 
   const openLogFolder = trpc.settings.openLogFolder.useMutation({
@@ -81,6 +82,9 @@ export function StorageTab() {
       `Chrome        ${runtime.versions.chrome ?? 'n/a'}`,
       `Node          ${runtime.versions.node ?? 'n/a'}`,
       s ? `Database      ${s.dbPath} (${formatBytes(s.dbBytes)})` : 'Database      unavailable',
+      s && s.backupCount > 0
+        ? `DB backups    ${formatCount(s.backupCount)} files, ${formatBytes(s.backupBytes)}`
+        : '',
       s
         ? `Thumbnails    ${s.thumbnailsPath} (${formatCount(s.thumbnailCount)} files, ${formatBytes(s.thumbnailBytes)})`
         : 'Thumbnails    unavailable',
@@ -151,6 +155,15 @@ export function StorageTab() {
                 path={s?.dbPath ?? null}
                 value={formatBytes(s?.dbBytes ?? 0)}
               />
+              {s && s.backupCount > 0 ? (
+                // Written before an update migrates the database; the newest
+                // two are kept (db/backups.ts).
+                <StorageRow
+                  label="Database backups"
+                  path={s.backupPattern}
+                  value={`${formatCount(s.backupCount)} ${s.backupCount === 1 ? 'copy' : 'copies'} · ${formatBytes(s.backupBytes)}`}
+                />
+              ) : null}
               <StorageRow
                 label="Thumbnail cache"
                 path={s?.thumbnailsPath ?? null}
@@ -207,7 +220,7 @@ export function StorageTab() {
               {byLocation.map((row) => (
                 <div
                   key={row.key}
-                  className="grid grid-cols-[1fr_auto] items-baseline gap-4 border-b border-surface-800/60 py-1 last:border-0"
+                  className="grid grid-cols-[1fr_auto] items-baseline-last gap-4 border-b border-surface-800/60 py-1 last:border-0"
                 >
                   <span className="truncate cap-12 text-surface-200">{row.name}</span>
                   <span className="shrink-0 font-mono cap-11 tabular-nums text-surface-400">
@@ -218,7 +231,7 @@ export function StorageTab() {
                   </span>
                 </div>
               ))}
-              <div className="grid grid-cols-[1fr_auto] items-baseline gap-4 pt-1">
+              <div className="grid grid-cols-[1fr_auto] items-baseline-last gap-4 pt-1">
                 <span className="font-mono cap-10 uppercase tracking-[0.14em] text-surface-500">
                   Total
                 </span>
@@ -248,10 +261,14 @@ function StorageRow({
   return (
     <div className="flex items-center justify-between gap-4 border-b border-surface-800/60 pb-3 last:border-0 last:pb-0">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-baseline-last gap-2">
           <span className="cap-12 text-surface-200">{label}</span>
           {value ? (
-            <span className="font-mono cap-11 tabular-nums text-surface-100">{value}</span>
+            // One line: a wrapped value would put its last line, not its first,
+            // level with the label.
+            <span className="shrink-0 whitespace-nowrap font-mono cap-11 tabular-nums text-surface-100">
+              {value}
+            </span>
           ) : null}
         </div>
         <span className="truncate font-mono cap-10 text-surface-500">{path ?? 'unavailable'}</span>

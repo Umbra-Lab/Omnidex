@@ -6,7 +6,10 @@ const api = vi.hoisted(() => ({
   tags: { status: 'pending', data: undefined } as {
     status: 'pending' | 'success' | 'error';
     data: string[] | undefined;
+    /** False while showing only cached data from before this opening. */
+    fresh?: boolean;
   },
+  queryOpts: [] as unknown[],
   setTags: vi.fn(),
   listeners: new Set<() => void>(),
 }));
@@ -28,12 +31,16 @@ vi.mock('@/ipc/trpc', async () => {
       useUtils: () => ({ assets: { invalidate: vi.fn() } }),
       assets: {
         getTags: {
-          useQuery: () => ({
-            ...useSyncExternalStore(subscribe, () => api.tags),
-            isPending: api.tags.status === 'pending',
-            isSuccess: api.tags.status === 'success',
-            isError: api.tags.status === 'error',
-          }),
+          useQuery: (_input: unknown, opts: unknown) => {
+            api.queryOpts.push(opts);
+            return {
+              ...useSyncExternalStore(subscribe, () => api.tags),
+              isFetchedAfterMount: api.tags.status !== 'pending' && api.tags.fresh !== false,
+              isPending: api.tags.status === 'pending',
+              isSuccess: api.tags.status === 'success',
+              isError: api.tags.status === 'error',
+            };
+          },
         },
         setTags: { useMutation: () => ({ mutate: api.setTags }) },
         addTags: { useMutation: () => ({ mutate: vi.fn() }) },
@@ -46,6 +53,8 @@ vi.mock('@/features/collections/AddToCollectionDialog', () => ({
 }));
 vi.mock('@/components/ui/toaster', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+import { toast } from '@/components/ui/toaster';
+import { markToasted } from '@/lib/toastedErrors';
 import { useModals } from '@/stores/modals';
 import { ModalHost } from '../ModalHost';
 
@@ -65,6 +74,7 @@ function saveButton(): HTMLButtonElement | undefined {
 describe('single-asset tagging', () => {
   beforeEach(() => {
     api.tags = { status: 'pending', data: undefined };
+    api.queryOpts = [];
     api.setTags.mockReset();
     container = document.createElement('div');
     document.body.append(container);
@@ -106,5 +116,74 @@ describe('single-asset tagging', () => {
     expect(document.body.textContent).not.toContain('No tags yet');
     expect(saveButton()?.disabled ?? true).toBe(true);
     expect(api.setTags).not.toHaveBeenCalled();
+  });
+
+  it('waits for a fresh fetch instead of seeding from a stale cached list', async () => {
+    // Cached from an earlier opening; a FAB sync has since added "props".
+    api.tags = { status: 'success', data: ['hero'], fresh: false };
+    await render();
+    await act(async () => useModals.getState().openTagging(7));
+    expect(api.queryOpts.at(-1)).toMatchObject({ refetchOnMount: 'always' });
+    expect(saveButton()?.disabled ?? true).toBe(true);
+
+    await act(async () => setTagsQuery({ status: 'success', data: ['hero', 'props'] }));
+    const save = saveButton();
+    expect(save?.disabled).toBe(false);
+    await act(async () => save?.click());
+    expect(api.setTags).toHaveBeenCalledWith({ assetId: 7, tags: ['hero', 'props'] });
+  });
+
+  it('blocks saving when the refetch failed, even with a cached list', async () => {
+    api.tags = { status: 'error', data: ['hero'] };
+    await render();
+    await act(async () => useModals.getState().openTagging(7));
+    expect(saveButton()?.disabled ?? true).toBe(true);
+  });
+});
+
+describe('confirm failures', () => {
+  beforeEach(() => {
+    vi.mocked(toast.error).mockClear();
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => useModals.getState().closeConfirm());
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  async function confirmWith(error: Error) {
+    await render();
+    await act(async () =>
+      useModals.getState().openConfirm({
+        title: 'Remove?',
+        body: 'Gone.',
+        confirmLabel: 'Remove',
+        destructive: true,
+        onConfirm: async () => {
+          throw error;
+        },
+      }),
+    );
+    const button = [...document.body.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Remove',
+    );
+    await act(async () => button?.click());
+  }
+
+  it('shows the error when nothing else has', async () => {
+    await confirmWith(new Error('disk full'));
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith('disk full');
+  });
+
+  it('stays quiet about a mutation error the app already toasted', async () => {
+    const err = new Error('database is locked');
+    markToasted(err);
+    await confirmWith(err);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

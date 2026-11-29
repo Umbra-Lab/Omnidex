@@ -21,7 +21,8 @@ The largest surface. Browsing, filtering, faceting, and curation.
 | `categoryCounts`, `ecosystemCounts`, `marketplaceSourceCounts` | query | Facet counts |
 | `duplicates` | query | Suspected duplicate packs |
 | `setFavorite` | mutation | Toggle favourite |
-| `delete` | mutation | Remove an asset row |
+| `removalImpact` | query | What deleting these ids takes with it, for the confirm's counts |
+| `delete` | mutation | Remove asset rows; the next scan re-adds them as new assets |
 | `getTags`, `setTags`, `addTags` | query / mutation | Tagging. `addTags` is additive across a selection; `setTags` replaces. |
 | `learnList`, `learnCounts` | query | The course-side listing |
 | `stats`, `dbStats` | query | Library and database statistics |
@@ -32,7 +33,7 @@ The largest surface. Browsing, filtering, faceting, and curation.
 |---|---|---|
 | `list`, `get` | query | Configured locations |
 | `stats` | query | Per-location counts |
-| `create`, `update`, `delete` | mutation | Manage locations |
+| `create`, `update`, `delete` | mutation | Manage locations. `create` and a path-changing `update` answer `CONFLICT` for a folder that is already a location under any spelling |
 | `setActive` | mutation | Include or exclude from `refreshAll` |
 
 ## scanner
@@ -61,6 +62,7 @@ The largest surface. Browsing, filtering, faceting, and curation.
 |---|---|---|
 | `list`, `get`, `assets` | query | Collections and membership |
 | `create`, `delete` | mutation | Manage collections |
+| `rename` | mutation | New name, trimmed; members stay. `false` when the id is gone |
 | `addAssets`, `removeAssets` | mutation | Membership |
 
 ## orbital
@@ -79,7 +81,8 @@ The largest surface. Browsing, filtering, faceting, and curation.
 
 | Procedure | Kind | Purpose |
 |---|---|---|
-| `enrich` | mutation | Sync the FAB library |
+| `enrich` | mutation | Sync the FAB library. Returns `reauthRequired` + `redirectUrl` when there is no usable Epic login |
+| `connect` | mutation | Exchange a pasted Epic authorization code (or the whole page Epic shows) and save the login |
 | `startWatch`, `stopWatch`, `isWatching` | mutation / query | Live VaultCache watching |
 | `defaultVaultPath` | query | Resolved default path |
 
