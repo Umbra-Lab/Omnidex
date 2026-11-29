@@ -102,7 +102,7 @@ export const scanLocationUpdateSchema = z.object({
   content_format: contentFormatSchema.nullable().optional(),
 });
 
-// Replaces the full user-tag set for one asset (canonical `asset_tags` store +
+// Makes the list one asset's whole tag set, any source (canonical `asset_tags` store +
 // the re-serialized `assets.tags` JSON).
 export const setTagsSchema = z.object({
   assetId: idSchema,
@@ -127,13 +127,19 @@ export const createCollectionSchema = z.object({
   smart_filter: z.string().nullable(),
 });
 
+export const renameCollectionSchema = z.object({
+  id: idSchema,
+  name: z.string().trim().min(1).max(200),
+});
+
 // Matches `NoteRequest` exactly.
 export const noteRequestSchema = z.object({
   asset_id: idSchema,
   note_text: z.string().nullable(),
   rating: z.number().min(0).max(5).nullable(),
-  tested_ue_versions: z.array(z.string()).nullable(),
-  reminders: z.array(z.string()).nullable(),
+  // Optional: omitted means "keep what is stored" (see NoteRequest).
+  tested_ue_versions: z.array(z.string()).nullable().optional(),
+  reminders: z.array(z.string()).nullable().optional(),
 });
 
 export const learnFilterSchema = z
