@@ -4,6 +4,7 @@ import { app } from 'electron';
 import { openDatabase } from '../db';
 import { officialTagsWriter } from '../db/repos/tags';
 import { type ActionProgress, emitProgress } from '../progress/bus';
+import { syncFabLibrary } from './library';
 
 /**
  * FAB library enrichment service.
@@ -554,6 +555,14 @@ export async function enrichFab(opts: EnrichFabOptions = {}): Promise<EnrichFabR
   }
 
   const db = openDatabase();
+  // Keep the whole account library, not only the listings that match a pack:
+  // most of a Fab library is owned but not downloaded, and the Library shows
+  // those too. A failure here must not cost the enrichment below.
+  try {
+    syncFabLibrary(db, items, 'fab-web');
+  } catch (e) {
+    console.warn('[fab] could not store the Fab library list:', (e as Error).message);
+  }
   // Match against EVERY asset (not just fab_owned) — any asset whose name or
   // orbital_title equals a FAB library title gets enriched and flagged
   // fab_owned.

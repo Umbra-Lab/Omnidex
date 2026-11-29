@@ -16,6 +16,7 @@ Most have a `package.json` wrapper; see [Commands](commands.md).
 | `--extract-missing-thumbs` | `pnpm extract-thumbs` | Extract thumbnails for assets that still lack one |
 | `--enrich-orbital` | `pnpm enrich-orbital` | Match packs against Orbital Market and write metadata |
 | `--enrich-fab` | `pnpm enrich-fab` | Pull the Epic FAB library and enrich matches |
+| `--import-fab-library <file>` | `pnpm import-fab-library <file>` | Store a Fab library list exported from the Unreal editor's Fab plugin and match it to scanned packs |
 | `--backfill-course-sources` | `pnpm backfill:course-sources` | Fill `tutorial_source` on courses that already have a manifest |
 | `--enrich-tags` | `pnpm enrich-tags` | Write AI search keywords for untagged packs with the Claude Code CLI (`--limit N`, `--batch N`, `--model name`; default `opus`) |
 | `--clear-ai-tags` | `pnpm clear-ai-tags` | Forget every AI tag so the next `enrich-tags` run writes them again |

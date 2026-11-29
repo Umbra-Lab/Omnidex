@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Database } from 'better-sqlite3';
 import { app } from 'electron';
@@ -40,7 +40,24 @@ CREATE TABLE assets (
   orbital_supported_versions TEXT,
   orbital_categories TEXT,
   orbital_last_checked_timestamp TEXT,
-  tags TEXT
+  tags TEXT,
+  file_path TEXT,
+  display_title TEXT,
+  missing_since TEXT,
+  orbital_fab_id TEXT,
+  fab_listing_uid TEXT
+);
+CREATE TABLE fab_library_items (
+  listing_uid TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  thumbnail TEXT,
+  user_seller_name TEXT,
+  category_name TEXT,
+  namespace TEXT,
+  is_downloaded INTEGER NOT NULL DEFAULT 0,
+  local_path TEXT,
+  cache_size INTEGER,
+  synced_at TEXT NOT NULL
 );
 CREATE TABLE asset_tags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,6 +96,12 @@ function row(name: string): { fab_owned: number; asset_type: string; fab_item_id
 beforeEach(() => {
   const d = new DatabaseSync(':memory:');
   d.exec(SCHEMA);
+  d.exec(
+    readFileSync(
+      join(import.meta.dirname, '../../db/migrations/20261129000000_fab_library_matches.up.sql'),
+      'utf8',
+    ),
+  );
   // node:sqlite has no better-sqlite3 transaction(); polyfill the slice used.
   (d as unknown as { transaction: unknown }).transaction =
     <A extends unknown[]>(fn: (...args: A) => void) =>
@@ -196,6 +219,28 @@ describe('enrichFab matching', () => {
     const r = await enrichFab(opts);
     expect(r.updated).toBe(1);
     expect(row('Renamed locally')).toMatchObject({ fab_owned: 1, asset_type: '3D Asset' });
+  });
+
+  it('keeps the whole account library, matched or not', async () => {
+    seed('Forest Ruins Kit');
+    fetchMock.mockResolvedValueOnce(
+      json(200, {
+        results: [
+          { title: 'Forest Ruins Kit', assetId: 'a1' },
+          { title: 'Never Downloaded', assetId: 'a2' },
+        ],
+      }),
+    );
+    await enrichFab(opts);
+    const stored = (h.db as Database)
+      .prepare(
+        'SELECT listing_uid, is_downloaded, source FROM fab_library_items ORDER BY listing_uid',
+      )
+      .all();
+    expect(stored).toEqual([
+      { listing_uid: 'a1', is_downloaded: 1, source: 'fab-web' },
+      { listing_uid: 'a2', is_downloaded: 0, source: 'fab-web' },
+    ]);
   });
 
   it('rematches by assetId too', async () => {

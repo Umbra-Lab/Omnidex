@@ -1,5 +1,16 @@
 import { Link } from '@tanstack/react-router';
-import { Activity, CircleDashed, Folder, Heart, Library, Package, Star, Store } from 'lucide-react';
+import {
+  Activity,
+  CircleDashed,
+  Cloud,
+  Folder,
+  HardDrive,
+  Heart,
+  Library,
+  Package,
+  Star,
+  Store,
+} from 'lucide-react';
 import { useState } from 'react';
 import { ALL_KEY } from '@/features/assets/facets';
 import { trpc } from '@/ipc/trpc';
@@ -65,6 +76,7 @@ export function SourceList({ selectedKeys, onSelect }: SourceListProps) {
   const ecosystems = trpc.assets.ecosystemCounts.useQuery();
   const marketplace = trpc.assets.marketplaceSourceCounts.useQuery();
   const collections = trpc.collections.list.useQuery();
+  const fabLibrary = trpc.fab.librarySummary.useQuery();
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
 
   const roots: SourceNode[] = [
@@ -143,6 +155,41 @@ export function SourceList({ selectedKeys, onSelect }: SourceListProps) {
         className="mx-2 rounded-md px-2 py-1 font-mono cap-10 text-surface-400 no-underline transition-colors hover:bg-surface-900 hover:text-surface-200"
       >
         Manage collections
+      </Link>
+
+      {/* The Fab account is a second collection, mostly not on disk, so its
+          rows link out to their own page instead of filtering the grid. */}
+      <Section id="source-group-fab-account">Fab account</Section>
+      {(
+        [
+          { status: 'local', label: 'On this PC', count: fabLibrary.data?.local },
+          { status: 'fab-only', label: 'Not downloaded', count: fabLibrary.data?.fabOnly },
+        ] as const
+      ).map((row) => (
+        <Link
+          key={row.status}
+          to="/fab-library"
+          search={{ status: row.status }}
+          className="group relative flex h-7 items-center gap-2 rounded-md px-2 cap-12 text-surface-300 no-underline transition-colors hover:bg-surface-900 hover:text-surface-100"
+        >
+          {row.status === 'local' ? (
+            <HardDrive size={12} strokeWidth={2} className="shrink-0 text-surface-400" />
+          ) : (
+            <Cloud size={12} strokeWidth={2} className="shrink-0 text-surface-400" />
+          )}
+          <span className="flex-1 truncate">{row.label}</span>
+          <span className="font-mono tabular-nums cap-10 text-surface-400">
+            {formatCount(row.count ?? 0)}
+          </span>
+        </Link>
+      ))}
+      <Link
+        to="/fab-library"
+        className="mx-2 rounded-md px-2 py-1 font-mono cap-10 text-surface-400 no-underline transition-colors hover:bg-surface-900 hover:text-surface-200"
+      >
+        {fabLibrary.data?.total
+          ? `All ${formatCount(fabLibrary.data.total)} Fab listings`
+          : 'Add your Fab library'}
       </Link>
 
       <SourceGroup

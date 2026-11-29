@@ -88,6 +88,29 @@ For headless runs without stored credentials:
 pnpm enrich-fab --fab-token <bearer> --fab-account <id>
 ```
 
+### The Fab account library
+
+A Fab account and the scanned folders are mostly separate collections: an account can own hundreds of listings that were never downloaded, and the folders hold packs from elsewhere. Every sync keeps the whole account library in `fab_library_items`, one row per listing, and records which scanned pack (if any) is the same thing. The Library sidebar's **Fab account** rows and the `/fab-library` page show it.
+
+`fab/library-match.ts` decides the match, cheapest and most certain first:
+
+| `match_kind` | Rule | Shown as |
+|---|---|---|
+| `listing-id` | The asset already carries the listing id (`fab_listing_uid`, `fab_item_id`, `orbital_fab_id`) | On this PC |
+| `same-name` | The pack's folder name, resolved name or display title equals the listing title once both are normalised: version tags (`UE5`, `5.3`, `4.27+`, `V2`), brackets, accents, camelCase and filler words (`pack`, `the`, `ue`…) removed | On this PC |
+| `short-name` | Same normalised name, but one word long | Maybe |
+| `close-name` | At least two shared words, word overlap of half or more, combined score of 0.65 or more, on a pack no stronger match took | Maybe |
+
+Only the first two set `is_downloaded`. Courses and missing assets are never candidates. Matching reads `assets` and writes only `fab_library_items`; a sync replaces the table in one transaction, and a list with no usable items is refused rather than allowed to empty it.
+
+Two sources fill the table. `enrichFab` stores the web library it fetched (`source = 'fab-web'`) before its own exact-title enrichment of `assets`. Without an Omnidex Epic sign-in, a list exported from the Unreal editor's Fab plugin (`SearchFabMyLibrary` pages saved as one JSON array) can be imported instead (`source = 'unreal-plugin'`):
+
+```bash
+pnpm import-fab-library <path to the exported JSON>
+```
+
+The `/fab-library` page has the same import as a button. `normalizeFabLibraryItem` reads both shapes.
+
 ## AI search keywords
 
 `pnpm enrich-tags` (`electron/main/tagging/`) asks Claude, through the user's own Claude Code CLI, for search keywords each pack's name does not say: what it contains, its setting and style, what it is for, and synonyms ("hallway" for a corridor kit). It runs `claude -p --model opus --output-format json` with the prompt on stdin, about 40 packs per call, most-rated packs first. `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are removed from the child's environment (`claudeCliEnv` in `ask/providers.ts`), so a run uses the subscription login and never bills the API.

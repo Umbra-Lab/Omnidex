@@ -10,6 +10,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { AssetsView } from '@/views/AssetsView';
 import { CollectionDetail } from '@/views/CollectionDetail';
 import { CollectionsView } from '@/views/CollectionsView';
+import { FabLibraryView } from '@/views/FabLibraryView';
 import { LearnView } from '@/views/LearnView';
 import { LibraryHealthView } from '@/views/LibraryHealthView';
 import { MatchView } from '@/views/MatchView';
@@ -55,6 +56,16 @@ const matchRoute = createRoute({
   component: MatchView,
 });
 
+// Fab account listings beside the packs on disk. `status` picks the bucket;
+// anything unknown falls back to "everything" inside the view.
+const fabLibraryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/fab-library',
+  validateSearch: (search: Record<string, unknown>): { status?: string } =>
+    typeof search.status === 'string' ? { status: search.status } : {},
+  component: FabLibraryView,
+});
+
 const learnRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/learn',
@@ -96,6 +107,7 @@ const routeTree = rootRoute.addChildren([
   collectionsRoute,
   collectionDetailRoute,
   matchRoute,
+  fabLibraryRoute,
   learnRoute,
   healthRoute,
   settingsIndexRoute,

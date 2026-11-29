@@ -15,6 +15,7 @@ export const HEADLESS_JOB_FLAGS = [
   '--extract-missing-thumbs',
   '--enrich-orbital',
   '--enrich-fab',
+  '--import-fab-library',
   '--backfill-course-sources',
   '--enrich-tags',
   '--clear-ai-tags',
