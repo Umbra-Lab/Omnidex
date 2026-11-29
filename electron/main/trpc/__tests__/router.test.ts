@@ -187,8 +187,10 @@ vi.mock('../../scanner/refresh-all', () => ({
 }));
 
 const activeScanCount = vi.fn(() => 3);
+const stopLocation = vi.fn((_id: number) => {});
 vi.mock('../../scanner/pipeline', () => ({
   activeScanCount: () => activeScanCount(),
+  stopLocation: (id: number) => stopLocation(id),
 }));
 
 const orbitalSvc = {
@@ -520,6 +522,31 @@ describe('scanLocations router', () => {
     ).rejects.toThrow();
   });
 
+  it('refuses a second location on the same folder, however it is spelled', async () => {
+    await caller.scanLocations.create(fullLocation);
+    await expect(
+      caller.scanLocations.create({ ...fullLocation, name: 'Again', path: '/lib/vault/' }),
+    ).rejects.toThrow('already in your library as "Vault"');
+    await expect(
+      caller.scanLocations.create({ ...fullLocation, name: 'Again', path: '/lib/./vault' }),
+    ).rejects.toThrow('already in your library');
+    // A folder inside it is allowed: a Learn folder under a packs folder is normal.
+    await expect(
+      caller.scanLocations.create({ ...fullLocation, name: 'Inner', path: '/lib/vault/courses' }),
+    ).resolves.toBeGreaterThan(0);
+  });
+
+  it('refuses moving a location onto another one, but not saving it in place', async () => {
+    await caller.scanLocations.create(fullLocation);
+    const other = await caller.scanLocations.create({ ...fullLocation, path: '/lib/other' });
+    await expect(caller.scanLocations.update({ id: other, path: '/lib/vault/' })).rejects.toThrow(
+      'already in your library',
+    );
+    await expect(
+      caller.scanLocations.update({ id: other, name: 'Kept', path: '/lib/other/' }),
+    ).resolves.toBe(true);
+  });
+
   it('update validates the id and writes ONLY the provided fields (partial PATCH)', async () => {
     const id = await caller.scanLocations.create(fullLocation);
 
@@ -545,6 +572,18 @@ describe('scanLocations router', () => {
   it('delete removes the row', async () => {
     const id = await caller.scanLocations.create(fullLocation);
     await caller.scanLocations.delete(id);
+    expect(await caller.scanLocations.get(id)).toBeNull();
+  });
+
+  it('delete stops the scan and thumbnails of that location before removing it', async () => {
+    const id = await caller.scanLocations.create(fullLocation);
+    stopLocation.mockClear();
+    stopLocation.mockImplementationOnce((locationId: number) => {
+      // Stopped while the location still exists.
+      expect(db.prepare('SELECT id FROM scan_locations WHERE id = ?').get(locationId)).toBeTruthy();
+    });
+    await caller.scanLocations.delete(id);
+    expect(stopLocation).toHaveBeenCalledWith(id);
     expect(await caller.scanLocations.get(id)).toBeNull();
   });
 });
@@ -601,6 +640,36 @@ describe('orbital router delegation', () => {
 
     await caller.orbital.match({ assetId: 12, slug: 'pick-me' });
     expect(orbitalSvc.enrichOneOrbital).toHaveBeenLastCalledWith(12, 'pick-me');
+  });
+
+  it('keeps the rejections when the match did not land', async () => {
+    db.prepare(
+      "INSERT INTO orbital_match_rejections (asset_id, product_slug) VALUES (12, 'no')",
+    ).run();
+    const left = () =>
+      (db.prepare('SELECT COUNT(*) AS n FROM orbital_match_rejections').get() as { n: number }).n;
+
+    orbitalSvc.enrichOneOrbital.mockResolvedValueOnce({
+      total: 1,
+      matched: 0,
+      unmatched: 1,
+      failed: 0,
+    } as never);
+    await caller.orbital.match({ assetId: 12, slug: 'gone' });
+    expect(left()).toBe(1);
+
+    orbitalSvc.enrichOneOrbital.mockRejectedValueOnce(new Error('Orbital unreachable'));
+    await expect(caller.orbital.match({ assetId: 12, slug: 'yes' })).rejects.toThrow();
+    expect(left()).toBe(1);
+
+    orbitalSvc.enrichOneOrbital.mockResolvedValueOnce({
+      total: 1,
+      matched: 1,
+      unmatched: 0,
+      failed: 0,
+    } as never);
+    await caller.orbital.match({ assetId: 12, slug: 'yes' });
+    expect(left()).toBe(0);
   });
 
   it('candidates is a read query that forwards folderName + limit to the matcher', async () => {
@@ -756,5 +825,34 @@ describe('updates router', () => {
 
   it('install reports that nothing is ready to install', async () => {
     expect(await caller.updates.install()).toEqual({ ok: false });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// collections.rename — trimmed, validated, and honest about a missing id.
+// ---------------------------------------------------------------------------
+
+describe('collections.rename', () => {
+  beforeEach(() => {
+    db.exec(`CREATE TABLE collections (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT,
+      color TEXT, icon TEXT, is_smart INTEGER, smart_filter TEXT, sort_order INTEGER,
+      created_at TEXT, updated_at TEXT)`);
+    db.prepare("INSERT INTO collections (id, name) VALUES (1, 'Rokcs')").run();
+  });
+
+  it('stores the trimmed name', async () => {
+    await expect(caller.collections.rename({ id: 1, name: '  Rocks ' })).resolves.toBe(true);
+    expect((await caller.collections.get(1))?.name).toBe('Rocks');
+  });
+
+  it('answers false for a collection that is gone', async () => {
+    await expect(caller.collections.rename({ id: 99, name: 'Rocks' })).resolves.toBe(false);
+  });
+
+  it('rejects a blank or overlong name before any write', async () => {
+    await expect(caller.collections.rename({ id: 1, name: '   ' })).rejects.toThrow();
+    await expect(caller.collections.rename({ id: 1, name: 'x'.repeat(201) })).rejects.toThrow();
+    expect((await caller.collections.get(1))?.name).toBe('Rokcs');
   });
 });
