@@ -124,6 +124,13 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Inspector notes no longer lose or misplace edits. A note typed just before
+  leaving the screen is saved instead of dropped. The previous asset's text and
+  stars no longer show (and get saved) on the next asset while its note loads.
+  Reopening an asset within 30 seconds shows the saved text, not the old one,
+  and merely focusing the field no longer writes an empty note. Editing text or
+  stars also no longer erases the tested-version and reminder lists that the
+  Unity ownership merge carries over. (#49)
 - A library sweep no longer reports folders as failed that scanned fine.
   Starting "Refresh library" from the command palette while "Scan all" was
   running ran a second sweep against the first. Each listed the other's
