@@ -139,6 +139,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Ask this course keeps working after a question fails. The failed question
+  went into the next request's history, giving two user turns in a row, which
+  many local chat templates reject; every later question then failed too. Only
+  answered questions are sent now. (#38)
 - Small-type overrides now take effect. `cn()` did not know the Capsize
   `cap-N` classes, so a component given `cap-12` over a `cap-14` base kept
   both and rendered at 14px. Small buttons, the sort control and select menus
