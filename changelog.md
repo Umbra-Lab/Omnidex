@@ -131,6 +131,13 @@ work that reached `main` through direct merges with no pull request, the commit.
   and merely focusing the field no longer writes an empty note. Editing text or
   stars also no longer erases the tested-version and reminder lists that the
   Unity ownership merge carries over. (#49)
+- A library sweep no longer reports folders as failed that scanned fine.
+  Starting "Refresh library" from the command palette while "Scan all" was
+  running ran a second sweep against the first. Each listed the other's
+  folders as "already running" failures, and the progress panel got two
+  starts and two finishes. A second request now joins the running sweep. A
+  sweep that reaches a folder whose own "Scan now" is still going waits for
+  that scan's result instead of failing it. (#50)
 
 - Unreal packs with joined-up names (`ModularSciFiCorridor`) are found by the
   words inside them ("corridor", "scifi") in the search box and the Oracle. The
