@@ -132,6 +132,11 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Adding a folder that is already in the library, spelled differently
+  (`E:\Packs\`, `e:/packs`), is refused with the name of the existing folder.
+  Two locations on one folder took each pack from the other on every scan, and
+  removing either deleted the notes, tags and collections on all of them. An
+  exact repeat used to fail with a raw database error. (#53)
 - Hardening: the app opens only media, documents and folders with their
   default app. Anything inside a scan folder could be opened before, and
   opening a program or shortcut (`.exe`, `.bat`, `.lnk`, `.command`) runs it.
