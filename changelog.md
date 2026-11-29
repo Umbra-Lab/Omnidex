@@ -139,6 +139,8 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- The Learn course list narrows with the window (280 to 420px), so at 1024px
+  the lesson pane is no longer squeezed beside a fixed 420px list. (#44)
 - The course play card offers the next unfinished lesson ("Up next") after you
   finish one, instead of falling back to lesson 1, and "Watch again" once every
   lesson is done. Opening a finished lesson starts it from the top rather than
