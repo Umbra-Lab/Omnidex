@@ -139,6 +139,9 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Files in a folder you remove or switch off stop loading at once. The app's
+  local-file allowlist only ever grew while it ran, so thumbnails and videos
+  from that folder stayed readable until a restart.
 - The Learn course list narrows with the window (280 to 420px), so at 1024px
   the lesson pane is no longer squeezed beside a fixed 420px list. (#44)
 - The course play card offers the next unfinished lesson ("Up next") after you

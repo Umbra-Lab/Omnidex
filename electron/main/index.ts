@@ -43,6 +43,7 @@ import { registerGlobalHotkeys } from './native/hotkeys';
 import { registerNotificationIpc } from './native/notifications';
 import { enrichOrbital } from './orbital/enrich';
 import { type ActionProgress, progressBus } from './progress/bus';
+import { scanLocationsGeneration } from './scan-location-events';
 import { waitForBackgroundThumbnails } from './scanner/pipeline';
 import { refreshAllScans } from './scanner/refresh-all';
 import { backfillPackSearchText } from './scanner/search-text';
@@ -151,7 +152,10 @@ process.on('unhandledRejection', (reason) => {
 // but the cache is invalidated on a MISS so scan-location changes are picked up
 // without restarting: if a candidate isn't under any cached root we rebuild the
 // allowlist once and re-check before rejecting.
-let allowedRootsCache: string[] | null = null;
+// The cache is also dropped whenever scan locations change (see
+// scan-location-events.ts), so a folder that is removed or switched off stops
+// being served at once instead of at the next restart.
+let allowedRootsCache: { roots: string[]; generation: number } | null = null;
 
 function buildAllowedRoots(): string[] {
   const roots = new Set<string>();
@@ -188,10 +192,11 @@ function buildAllowedRoots(): string[] {
 }
 
 function getAllowedRoots(forceRefresh = false): string[] {
-  if (forceRefresh || !allowedRootsCache) {
-    allowedRootsCache = buildAllowedRoots();
+  const generation = scanLocationsGeneration();
+  if (forceRefresh || allowedRootsCache?.generation !== generation) {
+    allowedRootsCache = { roots: buildAllowedRoots(), generation };
   }
-  return allowedRootsCache;
+  return allowedRootsCache.roots;
 }
 
 /**
