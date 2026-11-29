@@ -3,10 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewStatus } from '@/components/layout/StatusBar';
 import { Input } from '@/components/ui/input';
 import { AskPane } from '@/features/learn/AskPane';
+import { readPlaybackRate, savePlaybackRate } from '@/features/learn/playbackRate';
+import { pickResumeTarget, RESUME_LABEL } from '@/features/learn/resumeTarget';
 import { trpc } from '@/ipc/trpc';
 import { toAssetUrl } from '@/lib/assetUrl';
 import { cn } from '@/lib/cn';
-import { formatCount } from '@/lib/format';
+import { formatClock, formatCount, formatDuration, lessonTitle } from '@/lib/format';
 import { subtitlePairsWith } from '@/lib/subtitleStem';
 
 /**
@@ -28,21 +30,6 @@ import { subtitlePairsWith } from '@/lib/subtitleStem';
  */
 
 type ProgressFilter = 'all' | 'in_progress' | 'not_started' | 'completed';
-
-function formatDuration(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return '—';
-  const total = Math.round(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
-}
-
-function formatClock(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
 
 export function LearnView() {
   const courses = trpc.courses.list.useQuery();
@@ -164,7 +151,7 @@ export function LearnView() {
         </div>
       </nav>
 
-      <section className="flex w-[420px] shrink-0 flex-col border-r border-surface-800/60 bg-surface-935">
+      <section className="flex w-[clamp(280px,30vw,420px)] shrink-0 flex-col border-r border-surface-800/60 bg-surface-935">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-surface-800/60 px-3">
           <Search size={14} className="shrink-0 text-surface-400" />
           <Input
@@ -297,12 +284,10 @@ function CourseDetail({
     setSeek((prev) => ({ fileId, seconds, nonce: (prev?.nonce ?? 0) + 1 }));
   }, []);
 
-  // Resume target: the first unfinished lesson that has a saved position,
-  // otherwise the first lesson.
-  const resumeTarget = useMemo(
-    () => videos.find((v) => !v.completed && (v.position_seconds ?? 0) > 0) ?? videos[0] ?? null,
-    [videos],
-  );
+  // What the play card offers: a lesson stopped partway, else the first one
+  // not finished, else the first lesson again.
+  const resume = useMemo(() => pickResumeTarget(videos), [videos]);
+  const resumeTarget = resume?.video ?? null;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset the player only when the course changes
   useEffect(() => {
@@ -333,7 +318,10 @@ function CourseDetail({
             fileId={active.id}
             absPath={active.abs_path}
             title={active.rel_path.split('/').pop() ?? active.rel_path}
-            startAt={activeSeek?.seconds ?? active.position_seconds ?? 0}
+            // A finished lesson's saved position is its last frame, so opening
+            // it again starts from the top rather than at the end.
+            startAt={activeSeek?.seconds ?? (active.completed ? 0 : (active.position_seconds ?? 0))}
+            wasCompleted={Boolean(active.completed)}
             seekNonce={activeSeek?.nonce ?? 0}
             onEnded={() => setPlayingId(null)}
           />
@@ -351,10 +339,9 @@ function CourseDetail({
             </span>
             <span className="min-w-0">
               <span className="block truncate cap-14 text-surface-50">
-                {(resumeTarget.position_seconds ?? 0) > 0 ? 'Resume' : 'Start'} —{' '}
-                {resumeTarget.rel_path.split('/').pop()}
+                {RESUME_LABEL[resume?.mode ?? 'start']} — {lessonTitle(resumeTarget.rel_path)}
               </span>
-              {(resumeTarget.position_seconds ?? 0) > 0 ? (
+              {resume?.mode === 'resume' ? (
                 <span className="block font-mono cap-11 text-surface-400">
                   at {formatClock(resumeTarget.position_seconds ?? 0)}
                 </span>
@@ -475,7 +462,9 @@ function ChapterList({
               ) : (
                 <Play size={12} className="shrink-0 text-surface-500" />
               )}
-              <span className="min-w-0 flex-1 truncate cap-14">{f.rel_path.split('/').pop()}</span>
+              <span className="min-w-0 flex-1 truncate cap-14" title={f.rel_path}>
+                {lessonTitle(f.rel_path)}
+              </span>
               {f.has_subtitle ? <Captions size={12} className="shrink-0 text-surface-500" /> : null}
               <span className="shrink-0 font-mono tabular-nums cap-11 text-surface-400">
                 {formatDuration(f.duration_seconds)}
@@ -504,6 +493,7 @@ function Player({
   title,
   startAt,
   seekNonce,
+  wasCompleted,
   onEnded,
 }: {
   readonly fileId: number;
@@ -512,6 +502,8 @@ function Player({
   readonly startAt: number;
   /** Changes when a seek to `startAt` is requested for this lesson. */
   readonly seekNonce: number;
+  /** Rewatching a finished lesson keeps it finished. */
+  readonly wasCompleted: boolean;
   readonly onEnded: () => void;
 }) {
   const utils = trpc.useUtils();
@@ -519,6 +511,8 @@ function Player({
   const lastSave = useRef(0);
   const pauseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const setProgress = trpc.courses.setProgress.useMutation();
+  const isComplete = (el: HTMLVideoElement) =>
+    wasCompleted || (el.duration > 0 && el.currentTime / el.duration > COMPLETE_AT);
 
   // A save the user will look for straight away (pause, closing the lesson):
   // once it settles, refresh what shows progress — the course %, the chapter
@@ -531,7 +525,7 @@ function Player({
       .mutateAsync({
         fileId,
         positionSeconds: el.currentTime,
-        completed: el.duration > 0 && el.currentTime / el.duration > COMPLETE_AT,
+        completed: isComplete(el),
       })
       .catch(() => {
         // The global mutation-cache handler surfaces the error.
@@ -581,7 +575,11 @@ function Player({
   // Seek once metadata is in — currentTime assignments before that are
   // discarded by the element.
   const onLoadedMetadata = useCallback(() => {
-    if (ref.current && startAt > 0) ref.current.currentTime = startAt;
+    if (!ref.current) return;
+    if (startAt > 0) ref.current.currentTime = startAt;
+    const rate = readPlaybackRate();
+    ref.current.defaultPlaybackRate = rate;
+    ref.current.playbackRate = rate;
   }, [startAt]);
 
   // A seek requested while this lesson is already loaded (a transcript hit or
@@ -654,6 +652,7 @@ function Player({
         style={{ maxHeight: '52vh' }}
         onLoadedMetadata={onLoadedMetadata}
         onError={() => setFailed(true)}
+        onRateChange={(e) => savePlaybackRate(e.currentTarget.playbackRate)}
         onPause={(e) => {
           const el = e.currentTarget;
           // The pause that precedes `ended` is onEnded's to save.
@@ -672,7 +671,7 @@ function Player({
           setProgress.mutate({
             fileId,
             positionSeconds: el.currentTime,
-            completed: el.duration > 0 && el.currentTime / el.duration > COMPLETE_AT,
+            completed: isComplete(el),
           });
         }}
         onEnded={() => {

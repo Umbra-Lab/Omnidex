@@ -26,6 +26,22 @@ import { INSPECTOR_MAX_WIDTH, INSPECTOR_MIN_WIDTH, useUiStore } from '@/stores/u
 import { InspectorReadout } from './InspectorReadout';
 import { MatchPickerModal } from './MatchPickerModal';
 
+/**
+ * True while a Radix dialog, alert dialog, menu, listbox or popover is open.
+ * Their content carries `data-state="open"` and the matching role, and each
+ * handles its own Escape and arrow keys.
+ */
+const OPEN_OVERLAY = [
+  '[role="dialog"][data-state="open"]',
+  '[role="alertdialog"][data-state="open"]',
+  '[role="menu"][data-state="open"]',
+  '[role="listbox"][data-state="open"]',
+].join(',');
+
+function overlayOwnsKeys(): boolean {
+  return document.querySelector(OPEN_OVERLAY) != null;
+}
+
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—';
   // YYYY-MM-DD prefix is enough for both ISO timestamps and SQLite TEXT dates.
@@ -144,6 +160,11 @@ export function InspectorPanel({ assetId, onClose }: InspectorPanelProps) {
       ) {
         return;
       }
+      // A dialog, menu or popover above the panel owns this Escape. This
+      // listener runs first (window capture), so without the check it closed
+      // the panel behind a confirm dialog and swallowed the key, and the
+      // dialog stayed open.
+      if (overlayOwnsKeys()) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();
@@ -360,7 +381,9 @@ function InspectorContent({
                   Favorite
                 </Badge>
               ) : null}
-              {asset.asset_type ? <Badge variant="outline">{asset.asset_type}</Badge> : null}
+              {asset.asset_type ? (
+                <Badge variant="outline">{formatTaxonomyLabel(asset.asset_type)}</Badge>
+              ) : null}
             </div>
           </div>
 
@@ -431,7 +454,9 @@ function InspectorContent({
           </Tabs>
 
           <Separator />
-          <NotesSection assetId={assetId} />
+          {/* Keyed so a new asset starts from an empty draft, not the last
+              asset's text and stars (which a click or blur then saved to it). */}
+          <NotesSection key={assetId} assetId={assetId} />
         </div>
       </div>
 
@@ -479,9 +504,31 @@ const NOTE_SAVE_DELAY = 600;
 function NotesSection({ assetId }: { readonly assetId: number }) {
   const utils = trpc.useUtils();
   const noteQuery = trpc.notes.get.useQuery(assetId);
+  // What was last sent for this asset; see `persist`.
+  const lastSaved = useRef<{ text: string | null; rating: number | null } | null>(null);
   const upsert = trpc.notes.upsert.useMutation({
-    onSuccess: () => {
-      void utils.notes.get.invalidate(assetId);
+    // Write the draft into the cache as the save goes out. Queries stay fresh
+    // for 30s, so reopening the asset inside that window seeded the editor
+    // from the pre-save note, and the next edit started from stale text.
+    onMutate: (req) => {
+      utils.notes.get.setData(req.asset_id, (prev) => ({
+        id: prev?.id ?? null,
+        asset_id: req.asset_id,
+        note_text: req.note_text,
+        rating: req.rating,
+        tested_ue_versions: prev?.tested_ue_versions ?? null,
+        reminders: prev?.reminders ?? null,
+        created_at: prev?.created_at ?? null,
+        updated_at: prev?.updated_at ?? null,
+      }));
+    },
+    // A failed save must be retried by the next blur or edit, so forget what
+    // was "last sent" rather than let the skip check treat it as stored.
+    onError: () => {
+      lastSaved.current = null;
+    },
+    onSettled: (_data, _error, req) => {
+      void utils.notes.get.invalidate(req.asset_id);
     },
   });
 
@@ -498,36 +545,59 @@ function NotesSection({ assetId }: { readonly assetId: number }) {
     if (noteQuery.data) {
       setText(noteQuery.data.note_text ?? '');
       setRating(noteQuery.data.rating);
-    } else if (noteQuery.isFetched) {
+      lastSaved.current = { text: noteQuery.data.note_text, rating: noteQuery.data.rating };
+    } else if (noteQuery.isSuccess) {
       setText('');
       setRating(null);
+      lastSaved.current = { text: null, rating: null };
     }
-  }, [assetId, noteQuery.isFetched]);
+  }, [assetId, noteQuery.isSuccess]);
 
+  // Keyed per asset, this unmounts on every switch. A debounced edit still
+  // waiting is flushed, not dropped: Esc or a shortcut can close the panel
+  // without the textarea ever blurring.
+  const flushRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current);
+        flushRef.current?.();
+      }
     };
   }, []);
 
+  // Until the stored note arrives the draft is empty, so editing (and the
+  // blur save) waits for it: saving early would overwrite the real note.
+  // isSuccess, not isFetched: a failed read is "fetched" too, and unlocking
+  // an empty draft then would let one star click wipe the stored text.
+  const ready = noteQuery.isSuccess;
+
   const persist = useCallback(
     (nextText: string, nextRating: number | null) => {
-      upsert.mutate({
-        asset_id: assetId,
-        note_text: nextText.trim() ? nextText : null,
-        rating: nextRating,
-        tested_ue_versions: null,
-        reminders: null,
-      });
+      if (!ready) return;
+      const noteText = nextText.trim() ? nextText : null;
+      // A blur with nothing changed used to write a row anyway, leaving an
+      // empty note behind for every asset whose field was merely focused.
+      // Compared with what was last sent, not the query data, which lags a
+      // save until its refetch lands (and would swallow a quick undo).
+      const last = lastSaved.current;
+      if (last && last.text === noteText && last.rating === nextRating) return;
+      lastSaved.current = { text: noteText, rating: nextRating };
+      // tested_ue_versions and reminders are omitted so the stored lists stay.
+      upsert.mutate({ asset_id: assetId, note_text: noteText, rating: nextRating });
     },
-    [assetId, upsert],
+    [assetId, upsert, ready],
   );
 
   const onTextChange = (value: string) => {
     const clipped = value.slice(0, NOTE_MAX_LENGTH);
     setText(clipped);
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => persist(clipped, rating), NOTE_SAVE_DELAY);
+    flushRef.current = () => persist(clipped, rating);
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      persist(clipped, rating);
+    }, NOTE_SAVE_DELAY);
   };
 
   const onRate = (value: number) => {
@@ -535,6 +605,7 @@ function NotesSection({ assetId }: { readonly assetId: number }) {
     const next = rating === value ? null : value;
     setRating(next);
     if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
     persist(text, next);
   };
 
@@ -549,6 +620,7 @@ function NotesSection({ assetId }: { readonly assetId: number }) {
                 key={star}
                 type="button"
                 onClick={() => onRate(star)}
+                disabled={!ready}
                 onMouseEnter={() => setHover(star)}
                 onMouseLeave={() => setHover(null)}
                 aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
@@ -573,9 +645,11 @@ function NotesSection({ assetId }: { readonly assetId: number }) {
       </div>
       <textarea
         value={text}
+        disabled={!ready}
         onChange={(e) => onTextChange(e.target.value)}
         onBlur={() => {
           if (saveTimer.current) clearTimeout(saveTimer.current);
+          saveTimer.current = null;
           persist(text, rating);
         }}
         placeholder="Add a private note for this asset…"
@@ -676,7 +750,7 @@ function LibraryHealthAside() {
       ) : null}
 
       <div className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-baseline-last justify-between gap-2">
           <span className="cap-12 text-surface-300">Matched</span>
           <span className="font-mono tabular-nums cap-12 text-surface-200">
             {formatCount(matched)} of {formatCount(s.total)} · {pct}%
@@ -691,7 +765,7 @@ function LibraryHealthAside() {
         <Section title="Ecosystems">
           <div className="flex flex-col gap-1.5">
             {topEcosystems.map(([name, count]) => (
-              <div key={name} className="flex items-baseline justify-between gap-2">
+              <div key={name} className="flex items-baseline-last justify-between gap-2">
                 <span className="min-w-0 truncate cap-12 text-surface-300">
                   {formatTaxonomyLabel(name)}
                 </span>
@@ -705,14 +779,14 @@ function LibraryHealthAside() {
       ) : null}
 
       <Section title="Storage">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-baseline-last justify-between gap-2">
           <span className="cap-12 text-surface-300">Packs on disk</span>
           <span className="font-mono tabular-nums cap-12 text-surface-200">
             {formatBytes(s.size_bytes)}
           </span>
         </div>
         {s.courses > 0 ? (
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline-last justify-between gap-2">
             <span className="cap-12 text-surface-300">Courses</span>
             <span className="font-mono tabular-nums cap-12 text-surface-200">
               {formatCount(s.courses)}
@@ -866,6 +940,8 @@ function Gallery({
       ) {
         return;
       }
+      // Arrow keys in an open menu or dialog move within it, not the gallery.
+      if (overlayOwnsKeys()) return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         goPrev();

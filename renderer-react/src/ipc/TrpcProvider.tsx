@@ -4,6 +4,7 @@ import { ipcLink } from 'electron-trpc/renderer';
 import { type ReactNode, useState } from 'react';
 import superjson from 'superjson';
 import { toast } from '@/components/ui/toaster';
+import { markToasted } from '@/lib/toastedErrors';
 import { trpc } from './trpc';
 
 function errorMessage(error: unknown): string {
@@ -24,8 +25,13 @@ export function TrpcProvider({ children }: TrpcProviderProps) {
         // is the safety net — feature mutations may still add a specific
         // `onError` for tailored copy, in which case the global stays silent to
         // avoid a duplicate toast.
+        //
+        // A query that shows its own failure in place opts out with
+        // `meta: { errorToast: false }`, so the user doesn't also get a raw
+        // message floating over whatever screen they moved on to.
         queryCache: new QueryCache({
-          onError: (error) => {
+          onError: (error, query) => {
+            if (query.meta?.errorToast === false) return;
             toast.error(errorMessage(error));
           },
         }),
@@ -33,6 +39,7 @@ export function TrpcProvider({ children }: TrpcProviderProps) {
           onError: (error, _vars, _ctx, mutation) => {
             if (mutation.options.onError) return;
             toast.error(errorMessage(error));
+            markToasted(error);
           },
         }),
         defaultOptions: {

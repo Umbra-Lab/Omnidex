@@ -67,8 +67,8 @@ test('a course row carries duration, video count and chapters', async () => {
 
   const sample = withVideos[0];
   expect(sample).toMatch(/\d+ videos/);
-  // Duration renders as "5h 05m" or "42m", never a bare number of seconds.
-  expect(sample).toMatch(/(\d+h \d{2}m|\d+m)/);
+  // Duration renders as "5h 05m", "42m", or "45s" under a minute.
+  expect(sample).toMatch(/(\d+h \d{2}m|\d+m|\d+s)/);
   // Exact counts only.
   expect(sample).not.toMatch(/\d+(\.\d)?K\b/);
 });
@@ -84,7 +84,9 @@ test('selecting a course lists its lessons grouped by chapter', async () => {
   expect(await win.locator('[data-testid="course-lesson"]').count()).toBeGreaterThan(0);
 
   // The old screen's only verb was opening Explorer; there is a play path now.
-  await expect(win.getByRole('button', { name: /^(Start|Resume) —/ })).toBeVisible();
+  await expect(
+    win.getByRole('button', { name: /^(Start|Resume|Up next|Watch again) —/ }),
+  ).toBeVisible();
 });
 
 test('search reaches inside subtitle cues, not just folder names', async () => {
