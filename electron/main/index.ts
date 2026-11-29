@@ -5,7 +5,13 @@ import { extractThumbnail } from '@omnidex/uasset';
 import { app, BrowserWindow, dialog, net, protocol, session, shell } from 'electron';
 import { createIPCHandler } from 'electron-trpc/main';
 import { installAppMenu } from './app-menu';
-import { decodeAssetPath, isPathAllowed, parseRangeHeader } from './asset-protocol';
+import {
+  decodeAssetPath,
+  isPathAllowed,
+  isUncPath,
+  isUncPathPermitted,
+  parseRangeHeader,
+} from './asset-protocol';
 import {
   installChildProcessHandlers,
   installCrashHandlers,
@@ -41,6 +47,7 @@ import { waitForBackgroundThumbnails } from './scanner/pipeline';
 import { refreshAllScans } from './scanner/refresh-all';
 import { backfillPackSearchText } from './scanner/search-text';
 import { findThumbnailSource } from './scanner/thumbnail-finder';
+import { sweepOrphanThumbnails } from './scanner/thumbnail-sweep';
 import { appRouter } from './trpc/router';
 import { initAutoUpdater } from './updater';
 import { getWindowBounds, manageWindowState } from './window-state';
@@ -132,7 +139,7 @@ process.on('unhandledRejection', (reason) => {
 // Security: omnidex-asset:// allowlist
 // ---------------------------------------------------------------------------
 // The omnidex-asset:// handler is an arbitrary-file-read primitive: a renderer
-// injection could otherwise request `omnidex-asset:///etc/passwd` or a path to
+// injection could otherwise request `omnidex-asset://local/etc/passwd` or a path to
 // `~/.ssh/id_rsa` and the handler would happily stream the bytes back. We
 // contain it to an ALLOWLIST of roots:
 //   - app.getPath('userData')  (covers the thumbnails dir we cache into)
@@ -194,6 +201,16 @@ function getAllowedRoots(forceRefresh = false): string[] {
  * Never throws — callers turn `null` into a 403.
  */
 function resolveContainedAssetPath(decodedPath: string): string | null {
+  // A UNC path is judged on its text first: realpath on `\\server\x` would
+  // already connect to that server and hand it the user's NTLM credentials.
+  if (process.platform === 'win32' && isUncPath(decodedPath)) {
+    if (
+      !isUncPathPermitted(decodedPath, getAllowedRoots()) &&
+      !isUncPathPermitted(decodedPath, getAllowedRoots(true))
+    ) {
+      return null;
+    }
+  }
   let real: string;
   try {
     // realpathSync collapses `..` AND follows symlinks, so a symlink inside an
@@ -422,7 +439,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.whenReady().then(() => {
-  // The renderer calls `omnidex-asset://<encoded-absolute-path>` — decode
+  // The renderer calls `omnidex-asset://local/<encoded-absolute-path>` — decode
   // and stream from disk via `net.fetch`. Replaces Tauri's `convertFileSrc`
   // + its `asset:` protocol handler.
   protocol.handle('omnidex-asset', async (request) => {
@@ -613,6 +630,25 @@ app.whenReady().then(() => {
   });
 
   initAutoUpdater(() => mainWindow);
+
+  // Thumbnails of packs that were renamed, moved or removed are never deleted
+  // anywhere else, so the cache only grows. Sweep once per launch, a minute
+  // in so it stays off the startup path. It only touches files over a day
+  // old, so an extraction running at the same time is safe.
+  const sweepTimer = setTimeout(() => {
+    sweepOrphanThumbnails(openDatabase(), thumbnailsDir())
+      .then(({ removed, freedBytes }) => {
+        if (removed > 0) {
+          console.log(
+            `[thumbs] removed ${removed} unused thumbnail(s), ${(freedBytes / 1048576).toFixed(1)} MB`,
+          );
+        }
+      })
+      .catch((err) => console.warn('[thumbs] unused-thumbnail sweep failed:', err));
+  }, 60_000);
+  sweepTimer.unref();
+  // Quitting inside the first minute must not reopen the DB that will-quit closed.
+  app.once('will-quit', () => clearTimeout(sweepTimer));
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
