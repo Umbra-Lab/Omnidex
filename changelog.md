@@ -124,6 +124,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Removing a scan location while it was scanning no longer ends in a "scan
+  failed" error. The scan went on writing rows for the removed location and
+  failed on them; removing a location now stops its scan and its thumbnail
+  extraction, and the scan reports the folder as removed. (#60)
 - Learn: a library scan while a lesson was playing gave every lesson a new
   id, so each progress save after it failed (an error toast every five
   seconds) and the position was lost until the lesson was reopened. Lessons
