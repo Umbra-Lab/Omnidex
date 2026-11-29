@@ -74,13 +74,13 @@ Rejections are consulted on every subsequent match, so re-running enrichment doe
 
 `electron/main/fab/` imports from Epic's local VaultCache. The default path resolver and a live watcher live there.
 
-Auth uses Epic's interactive authorization-code flow, which the renderer cannot run itself. On stale credentials the service throws `FabAuthRequiredError` carrying a redirect URL, and the renderer offers an "open Epic login" action.
+Auth uses Epic's authorization-code flow. Epic's launcher client has no redirect back into the app: after signing in, the browser shows a JSON page holding a one-time `authorizationCode`. With no stored login, or one that a token refresh can't revive, the service throws `FabAuthRequiredError` carrying the sign-in URL. The renderer opens a sign-in dialog (`EpicSignInDialog`) where the user pastes that page or the code, `fab.connect` exchanges it and saves the login, and the sync runs again. The CLI asks for the same code on stdin. `parseAuthorizationCode` accepts the whole page, the bare code, or a `?code=` URL.
 
 ```admonish warning title="The redirect URL cannot travel on a thrown error"
 The superjson patch bypasses tRPC's `errorFormatter`, so custom `data` on a thrown `TRPCError` never reaches the renderer. The URL must be returned in the procedure's result. See [IPC and the tRPC layer](ipc.md).
 ```
 
-Tokens are stored via `keytar` in the OS keychain, never in the database.
+Tokens are stored in `<userData>/epic_credentials.json`, never in the database. It is a plain JSON file, not the OS keychain (PRIVACY.md says so), written with mode 0600 through a temp file and rename.
 
 For headless runs without stored credentials:
 
@@ -88,14 +88,22 @@ For headless runs without stored credentials:
 pnpm enrich-fab --fab-token <bearer> --fab-account <id>
 ```
 
+## AI search keywords
+
+`pnpm enrich-tags` (`electron/main/tagging/`) asks Claude, through the user's own Claude Code CLI, for search keywords each pack's name does not say: what it contains, its setting and style, what it is for, and synonyms ("hallway" for a corridor kit). It runs `claude -p --model opus --output-format json` with the prompt on stdin, about 40 packs per call, most-rated packs first. `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are removed from the child's environment (`claudeCliEnv` in `ask/providers.ts`), so a run uses the subscription login and never bills the API.
+
+Keywords go in `assets.ai_tags`, not the user's `tags`, and into their own `assets_fts` column ranked below every other text (weight 0.75, against 1 for the description and 10 for the name). `NULL` means never tagged and `''` means the model had nothing to add, so a rerun only asks about new packs. A pack missing from a reply stays `NULL` and is asked about again next run. `pnpm clear-ai-tags` empties the column if a run went wrong.
+
+The model sees only what the library already holds: name, marketplace title, seller, categories, the first 400 characters of the description, and the split folder or file names. It is told not to guess beyond them, and the reply is reduced to at most 12 lowercase phrases of one to three words per pack.
+
 ## Running enrichment
 
 | Where | How |
 |---|---|
 | UI | Settings → Marketplace → **Enrich now** / **Sync now** (FAB Marketplace card) |
-| CLI | `pnpm enrich-orbital` / `pnpm enrich-fab` |
+| CLI | `pnpm enrich-orbital` / `pnpm enrich-fab` / `pnpm enrich-tags` |
 
-Both call the same services and publish to the same `progressBus`.
+Orbital and FAB call the same services from both and publish to the same `progressBus`. `enrich-tags` is CLI-only for now and logs `[tags]` lines.
 
 ## Not yet wired
 
