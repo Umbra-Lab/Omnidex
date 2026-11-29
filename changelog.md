@@ -124,6 +124,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Learn: a library scan while a lesson was playing gave every lesson a new
+  id, so each progress save after it failed (an error toast every five
+  seconds) and the position was lost until the lesson was reopened. Lessons
+  now keep their id across scans, with their progress and transcript. (#59)
 - Tags stay together. A FAB sync replaced a pack's tags in search, the tag
   filter and the card with its FAB categories, so your own tags on that pack
   stopped matching; editing its tags afterwards dropped the FAB categories
