@@ -139,6 +139,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- The command palette's "Type a command or search…" box searches the library: any
+  text offers "Search the library for …", which opens Assets with that query.
+  It used to answer an asset name with "No matches." The asset search box also
+  stopped wiping a query set from elsewhere a moment after it landed. (#43)
 - Opening an asset's folder from a context menu or Library Health says why
   when it can't (the pack moved, or its scan folder is paused) instead of
   doing nothing. (#54)
