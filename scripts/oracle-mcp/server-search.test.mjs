@@ -24,7 +24,8 @@ db.exec(`
 PRAGMA journal_mode=wal;
 CREATE TABLE assets(id INTEGER PRIMARY KEY, name, display_title, orbital_title, file_path, file_size,
   asset_type, orbital_categories, orbital_seller_name, asset_ecosystem, ecosystem, content_format,
-  missing_since, description, tags, orbital_description, scan_search_text);
+  missing_since, description, tags, orbital_description, scan_search_text, scan_location_id);
+CREATE TABLE scan_locations(id INTEGER PRIMARY KEY, name, path);
 CREATE TABLE course_files(id INTEGER PRIMARY KEY, asset_id, rel_path, abs_path, kind,
   duration_seconds, chapter, order_index);
 CREATE TABLE transcript_cues(id INTEGER PRIMARY KEY, file_id, start_ms, text);
@@ -137,6 +138,9 @@ try {
 
   console.log('oracle server-search: all checks passed');
 } finally {
+  // Windows keeps the database locked until the server has gone.
+  const exited = new Promise((done) => server.once('exit', done));
   server.kill();
+  await exited;
   rmSync(dir, { recursive: true, force: true });
 }

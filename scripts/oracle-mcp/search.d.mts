@@ -33,5 +33,9 @@ export function createSearch(
     limit: number,
     likeCourse?: string,
   ): StagedResult<Record<string, unknown>>;
-  assets(query: string, limit: number): StagedResult<Record<string, unknown>>;
+  assets(
+    query: string,
+    limit: number,
+    filters?: { type?: string; ecosystem?: string },
+  ): StagedResult<Record<string, unknown>>;
 };
