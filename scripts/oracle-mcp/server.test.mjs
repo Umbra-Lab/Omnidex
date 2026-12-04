@@ -53,7 +53,9 @@ assert.deepEqual(list.result.tools.map((t) => t.name).sort(), [
   'docs_verify',
   'docs_versions',
   'get_context',
+  'get_pack',
   'list_courses',
+  'plan_import',
   'search_assets',
   'search_lessons',
   'search_transcripts',
@@ -85,6 +87,17 @@ assert.ok(ctx.result.content[0].text.includes('@ '), 'expected context cues');
 const courses = await rpc('tools/call', { name: 'list_courses', arguments: {} });
 const courseLines = courses.result.content[0].text.split('\n');
 assert.ok(courseLines.length > 10, `expected many courses, got ${courseLines.length}`);
+
+// The asset tools hang together on a real library: search hands out an id, get_pack takes it.
+const assets = await rpc('tools/call', {
+  name: 'search_assets',
+  arguments: { query: 'sword', type: 'unreal_pack', limit: 3 },
+});
+const [first] = assets.result.structuredContent.results;
+assert.ok(first, 'expected at least one owned sword pack');
+const pack = await rpc('tools/call', { name: 'get_pack', arguments: { id: first.id } });
+assert.ok(!pack.result.isError, pack.result.content[0].text);
+assert.equal(pack.result.structuredContent.path, first.path);
 
 // Review repros: a raw `null` line must not kill the process...
 server.stdin.write('null\n');
