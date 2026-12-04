@@ -18,6 +18,21 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Added
 
+- The Oracle MCP server plans asset imports. `get_pack` describes an owned
+  pack from the files on disk: the `/Game` folders it expects, the engine
+  versions it was saved with, its listing and Fab ownership record.
+  `plan_import` says what to copy where in a given project, what would be
+  overwritten, which references or plugins are missing and whether the engine
+  version allows it. It plans the folder the asset is indexed at, or the
+  whole pack with `scope: "pack"`. Neither tool writes anything. `search_assets` now returns
+  asset ids and structured results, and filters by type and ecosystem. Assets
+  from paths matching `ORACLE_EXCLUDE` (default `telegram`) are not offered.
+- The Oracle speaks the stateless 2026-07-28 MCP protocol (`server/discover`,
+  per-request metadata) beside the older `initialize` handshake.
+- `scripts/thumb-derivatives/derive.py` writes 512 px copies of pack
+  thumbnails with a manifest, as input for image embeddings. It reads the
+  database read-only and runs under a memory ceiling.
+
 - Rename a collection from its page header. Enter or clicking away saves,
   Esc cancels, and the assets inside stay put. Before, fixing a typo meant
   deleting the collection and rebuilding it. (#52)

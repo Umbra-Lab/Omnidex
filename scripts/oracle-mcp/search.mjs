@@ -400,13 +400,15 @@ export function createSearch(db, { legacy = false } = {}) {
    */
   const assetsStmt = db.prepare(`
     SELECT a.id, a.name, a.orbital_title, a.file_path, a.file_size, a.asset_type,
-           a.orbital_categories, a.orbital_seller_name,
+           a.orbital_categories, a.orbital_seller_name, a.scan_location_id,
            COALESCE(a.asset_ecosystem, a.ecosystem, 'unknown') AS ecosystem
     FROM assets a
     JOIN assets_fts f ON f.rowid = a.id
     WHERE assets_fts MATCH ?
       AND a.content_format IS NULL
       AND a.missing_since IS NULL
+      AND (? = '' OR a.asset_type = ?)
+      AND (? = '' OR COALESCE(a.asset_ecosystem, a.ecosystem, 'unknown') = ?)
     ORDER BY bm25(assets_fts, 10.0, 1.0, 5.0, 8.0, 2.0, 2.0, 1.0, 0.75)
     LIMIT ?`);
 
@@ -421,12 +423,13 @@ export function createSearch(db, { legacy = false } = {}) {
         orFallback: true,
       });
     },
-    assets(query, limit) {
+    /** @param {{type?: string, ecosystem?: string}} filters exact values, '' for any */
+    assets(query, limit, { type = '', ecosystem = '' } = {}) {
       return staged(
         'assets_fts',
         query,
         limit,
-        (m, n) => assetsStmt.all(m, n),
+        (m, n) => assetsStmt.all(m, type, type, ecosystem, ecosystem, n),
         (r) => r.id,
         {
           prefix: true,

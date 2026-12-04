@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /**
- * Omnidex Oracle MCP server v0 — read-only transcript search over the library DB.
+ * Omnidex Oracle: the library's MCP server. Read-only search over transcripts, lessons,
+ * owned assets, Unity projects and mirrored docs, plus import planning for asset packs.
  *
  * Zero dependencies: node:sqlite (Node >= 24) plus newline-delimited JSON-RPC over stdio,
- * which is the MCP stdio transport. Register with Claude Code:
+ * which is the MCP stdio transport. It speaks the stateless 2026-07-28 protocol
+ * (`server/discover`, per-request `_meta`) and the older `initialize` handshake.
+ * Register with Claude Code:
  *
  *   claude mcp add omnidex-oracle -- node <repo>/scripts/oracle-mcp/server.mjs
  *
@@ -12,15 +15,29 @@
  *
  * Docs tools (docs_*) read the vendor docs mirror: ORACLE_DOCS_DB, else docs-mirror/docs.db
  * next to the library DB. See docs-tools.mjs and scripts/docs-mirror/.
+ *
+ * Asset tools: ORACLE_EXCLUDE lists `;`-separated substrings; assets whose path or scan
+ * location matches one are never offered (default `telegram`; empty to offer everything).
+ * ORACLE_ENGINE_ROOT is the folder holding the `UE_x.y` installs.
  */
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
+import { assetTools, createAssetTools } from './asset-tools.mjs';
 import { callDocsTool, docsToolNames, docsTools } from './docs-tools.mjs';
 import { createSearch } from './search.mjs';
 import { createUnityTools, unityTools } from './unity-tools.mjs';
 
-const PROTOCOL_VERSION = '2025-06-18';
+/** Stateless revisions, named on every request in `_meta`. */
+const MODERN_VERSIONS = ['2026-07-28'];
+/** Revisions negotiated once through `initialize`, newest first. */
+const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18'];
+const SERVER_INFO = { name: 'omnidex-oracle', title: 'Omnidex Oracle', version: '0.2.0' };
+const INSTRUCTIONS =
+  'Read-only access to one Omnidex library. For assets: search_assets finds owned packs, ' +
+  'get_pack describes one, plan_import says how to bring it into an Unreal project. ' +
+  'For courses: search_lessons, then search_transcripts and get_context.';
+const LIST_TTL_MS = 5 * 60 * 1000;
 
 const dbPath = process.env.ORACLE_DB ?? join(process.env.APPDATA ?? '.', 'omnidex', 'omnidex.db');
 const db = new DatabaseSync(dbPath, { readOnly: true });
@@ -188,21 +205,6 @@ const tools = [
     },
   },
   {
-    name: 'search_assets',
-    description:
-      'Search the OWNED asset library (packs, not courses): 3D models, materials, plugins, game ' +
-      'systems, DCC scenes, meshes, materials, texture sets and archives. Returns name, type, ' +
-      'marketplace title, seller, category, ecosystem, size and path on disk.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'Search terms' },
-        limit: { type: 'number', description: 'Max hits, default 20' },
-      },
-      required: ['query'],
-    },
-  },
-  {
     name: 'list_courses',
     description: 'List indexed courses with video counts, hours, and subtitle coverage.',
     inputSchema: {
@@ -212,13 +214,31 @@ const tools = [
       },
     },
   },
+  ...assetTools,
   ...unityTools,
   ...docsTools,
-];
+].map((tool) => ({ ...tool, annotations: { readOnlyHint: true, openWorldHint: false } }));
 const toolNames = new Set(tools.map((t) => t.name));
 const unity = createUnityTools(db);
+const assets = createAssetTools(db, {
+  search,
+  exclude: (process.env.ORACLE_EXCLUDE ?? 'telegram')
+    .split(';')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+  engineRoot:
+    process.env.ORACLE_ENGINE_ROOT ??
+    join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Epic Games'),
+});
 
+/** Text, or `{text, structured, isError}` for the tools that declare an output schema. */
 function callTool(name, args) {
+  if (assets.names.has(name)) {
+    return assets.call(
+      name,
+      name === 'search_assets' ? { ...args, limit: clampLimit(args.limit, 20, 100) } : args,
+    );
+  }
   if (unity.names.has(name)) return unity.call(name, args);
   if (docsToolNames.has(name)) return callDocsTool(name, args, docsDbPath);
   if (name === 'search_transcripts') {
@@ -270,49 +290,6 @@ function callTool(name, args) {
       })
       .join('\n');
   }
-  if (name === 'search_assets') {
-    const limit = clampLimit(args.limit, 20, 100);
-    // Fetch extra so collapsing copies still fills the limit.
-    const { rows: found, notes, empty } = search.assets(String(args.query ?? ''), limit * 3);
-    if (empty) return 'Empty query.';
-    if (found.length === 0) return 'No owned assets matched.';
-    // One entry per pack: the same pack copied into several folders (same title and size)
-    // used to take several of the top slots. Extra paths are listed under the first. The
-    // title is the marketplace one when known, so a copy kept under a short folder name
-    // ("Cinemotion") folds into the one named in full.
-    const groups = new Map();
-    for (const r of found) {
-      const title = String(r.orbital_title ?? r.name)
-        .trim()
-        .toLowerCase();
-      const k = `${title}\u0000${r.file_size}`;
-      const g = groups.get(k);
-      if (g) g.copies.push(r.file_path);
-      else groups.set(k, { ...r, copies: [] });
-    }
-    const rows = [...groups.values()].slice(0, limit);
-    const body = rows
-      .map((r) => {
-        const size = !r.file_size
-          ? '—'
-          : r.file_size >= 1e9
-            ? `${(r.file_size / 1e9).toFixed(1)} GB`
-            : `${(r.file_size / 1e6).toFixed(1)} MB`;
-        let cats = '';
-        try {
-          cats = r.orbital_categories ? JSON.parse(r.orbital_categories).join('/') : '';
-        } catch {
-          cats = '';
-        }
-        const title =
-          r.orbital_title && r.orbital_title !== r.name ? ` ("${r.orbital_title}")` : '';
-        const by = r.orbital_seller_name ? ` by ${r.orbital_seller_name}` : '';
-        const copies = r.copies.map((p) => `\n  also at ${p}`).join('');
-        return `${r.name}${title}${by} — ${r.ecosystem}, ${r.asset_type}${cats ? `, ${cats}` : ''}, ${size}\n  ${r.file_path}${copies}`;
-      })
-      .join('\n');
-    return withNotes(notes, body);
-  }
   if (name === 'list_courses') {
     const rows = coursesStmt.all(likeEscape(String(args.query ?? '')));
     if (rows.length === 0) return 'No courses matched.';
@@ -323,39 +300,95 @@ function callTool(name, args) {
   throw invalidParams(`Unknown tool: ${name}`);
 }
 
-function invalidParams(message) {
-  return Object.assign(new Error(message), { code: -32602 });
+function rpcError(code, message, data) {
+  return Object.assign(new Error(message), { code, data });
 }
 
-function handle(msg) {
-  const { id, method, params } = msg;
-  if (method === 'initialize') {
+function invalidParams(message) {
+  return rpcError(-32602, message);
+}
+
+async function toolResult(params) {
+  const name = params?.name;
+  if (typeof name !== 'string' || !toolNames.has(name)) {
+    throw invalidParams(`Unknown or missing tool name: ${name}`);
+  }
+  try {
+    const out = await callTool(name, params.arguments ?? {});
+    const { text, structured, isError } = typeof out === 'string' ? { text: out } : out;
     return {
-      protocolVersion: PROTOCOL_VERSION,
+      content: [{ type: 'text', text }],
+      ...(structured ? { structuredContent: structured } : {}),
+      ...(isError ? { isError: true } : {}),
+    };
+  } catch (e) {
+    return { content: [{ type: 'text', text: `Error: ${e.message}` }], isError: true };
+  }
+}
+
+/** A 2026-07-28 request: everything it needs travels with it, nothing is remembered. */
+async function handleModern(method, params) {
+  const meta = params?._meta ?? {};
+  const version = meta['io.modelcontextprotocol/protocolVersion'];
+  if (typeof version !== 'string') {
+    throw invalidParams('Missing _meta io.modelcontextprotocol/protocolVersion');
+  }
+  if (!MODERN_VERSIONS.includes(version)) {
+    throw rpcError(-32022, 'Unsupported protocol version', {
+      supported: [...MODERN_VERSIONS, ...LEGACY_VERSIONS],
+      requested: version,
+    });
+  }
+  const capabilities = meta['io.modelcontextprotocol/clientCapabilities'];
+  if (capabilities === null || typeof capabilities !== 'object') {
+    throw invalidParams('Missing _meta io.modelcontextprotocol/clientCapabilities');
+  }
+  const complete = (result) => ({
+    resultType: 'complete',
+    ...result,
+    _meta: { 'io.modelcontextprotocol/serverInfo': SERVER_INFO },
+  });
+  const cacheable = { ttlMs: LIST_TTL_MS, cacheScope: 'private' };
+  if (method === 'server/discover') {
+    return complete({
+      supportedVersions: MODERN_VERSIONS,
       capabilities: { tools: {} },
-      serverInfo: { name: 'omnidex-oracle', version: '0.1.0' },
+      instructions: INSTRUCTIONS,
+      ...cacheable,
+    });
+  }
+  if (method === 'tools/list') return complete({ tools, ...cacheable });
+  if (method === 'tools/call') return complete(await toolResult(params));
+  throw rpcError(-32601, `Method not found: ${method}`);
+}
+
+async function handle(msg) {
+  const { id, method, params } = msg;
+  if (id === undefined) return undefined; // notifications need no reply
+  if (
+    method === 'server/discover' ||
+    params?._meta?.['io.modelcontextprotocol/protocolVersion'] !== undefined
+  ) {
+    return handleModern(method, params);
+  }
+  if (method === 'initialize') {
+    const requested = params?.protocolVersion;
+    return {
+      protocolVersion: LEGACY_VERSIONS.includes(requested) ? requested : LEGACY_VERSIONS[0],
+      capabilities: { tools: {} },
+      serverInfo: SERVER_INFO,
+      instructions: INSTRUCTIONS,
     };
   }
   if (method === 'ping') return {};
   if (method === 'tools/list') return { tools };
-  if (method === 'tools/call') {
-    const name = params?.name;
-    if (typeof name !== 'string' || !toolNames.has(name)) {
-      throw invalidParams(`Unknown or missing tool name: ${name}`);
-    }
-    try {
-      const text = callTool(name, params.arguments ?? {});
-      return { content: [{ type: 'text', text }] };
-    } catch (e) {
-      return { content: [{ type: 'text', text: `Error: ${e.message}` }], isError: true };
-    }
-  }
-  if (id === undefined) return undefined; // notifications need no reply
-  throw Object.assign(new Error(`Method not found: ${method}`), { code: -32601 });
+  if (method === 'tools/call') return toolResult(params);
+  throw rpcError(-32601, `Method not found: ${method}`);
 }
 
 const rl = createInterface({ input: process.stdin });
-rl.on('line', (line) => {
+// Replies carry their request's id, so a slow asset tool does not hold up the rest.
+rl.on('line', async (line) => {
   if (!line.trim()) return;
   let msg;
   try {
@@ -374,7 +407,7 @@ rl.on('line', (line) => {
     return;
   }
   try {
-    const result = handle(msg);
+    const result = await handle(msg);
     if (msg.id !== undefined && result !== undefined) {
       process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result })}\n`);
     }
@@ -384,7 +417,11 @@ rl.on('line', (line) => {
         `${JSON.stringify({
           jsonrpc: '2.0',
           id: msg.id,
-          error: { code: e.code ?? -32603, message: e.message },
+          error: {
+            code: e.code ?? -32603,
+            message: e.message,
+            ...(e.data ? { data: e.data } : {}),
+          },
         })}\n`,
       );
     }
