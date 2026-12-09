@@ -32,6 +32,10 @@ work that reached `main` through direct merges with no pull request, the commit.
 - Oracle `get_course_arc` lays out one course section in teaching order, with
   a transcript id per lesson for `get_context` and the other files shipped
   with the section.
+- `scripts/import-pack/import-pack.mjs` carries out a `plan_import` plan: it
+  copies a pack into a project without overwriting anything, only for the
+  plan digest it is given and with every warning accepted by name, rolls a
+  failed copy back, and writes a receipt that `--undo` reverses.
 - `scripts/thumb-derivatives/derive.py` writes 512 px copies of pack
   thumbnails with a manifest, as input for image embeddings. It reads the
   database read-only and runs under a memory ceiling.

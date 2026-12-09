@@ -23,7 +23,7 @@
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
-import { assetTools, createAssetTools } from './asset-tools.mjs';
+import { assetToolOptions, assetTools, createAssetTools } from './asset-tools.mjs';
 import { courseArcTool, createCourseArc } from './course-arc.mjs';
 import { callDocsTool, docsToolNames, docsTools } from './docs-tools.mjs';
 import { createSearch } from './search.mjs';
@@ -224,16 +224,7 @@ const tools = [
 const toolNames = new Set(tools.map((t) => t.name));
 const unity = createUnityTools(db);
 const courseArc = createCourseArc(db, { likeEscape, clampLimit });
-const assets = createAssetTools(db, {
-  search,
-  exclude: (process.env.ORACLE_EXCLUDE ?? 'telegram')
-    .split(';')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean),
-  engineRoot:
-    process.env.ORACLE_ENGINE_ROOT ??
-    join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Epic Games'),
-});
+const assets = createAssetTools(db, { search, ...assetToolOptions(process.env) });
 
 /** Text, or `{text, structured, isError}` for the tools that declare an output schema. */
 function callTool(name, args) {

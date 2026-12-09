@@ -290,6 +290,18 @@ function updateOf(listing, supports, newestSaved) {
       };
 }
 
+/** The asset tools' settings, from the environment variables the Oracle documents. */
+export function assetToolOptions(env) {
+  return {
+    exclude: (env.ORACLE_EXCLUDE ?? 'telegram')
+      .split(';')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+    engineRoot:
+      env.ORACLE_ENGINE_ROOT ?? join(env.ProgramFiles ?? 'C:/Program Files', 'Epic Games'),
+  };
+}
+
 /**
  * @param {import('node:sqlite').DatabaseSync} db opened read-only
  * @param {{search: {assets: Function}, exclude: string[], engineRoot: string}} options
