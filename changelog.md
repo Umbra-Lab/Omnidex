@@ -29,6 +29,9 @@ work that reached `main` through direct merges with no pull request, the commit.
   from paths matching `ORACLE_EXCLUDE` (default `telegram`) are not offered.
 - The Oracle speaks the stateless 2026-07-28 MCP protocol (`server/discover`,
   per-request metadata) beside the older `initialize` handshake.
+- Oracle `get_course_arc` lays out one course section in teaching order, with
+  a transcript id per lesson for `get_context` and the other files shipped
+  with the section.
 - `scripts/thumb-derivatives/derive.py` writes 512 px copies of pack
   thumbnails with a manifest, as input for image embeddings. It reads the
   database read-only and runs under a memory ceiling.

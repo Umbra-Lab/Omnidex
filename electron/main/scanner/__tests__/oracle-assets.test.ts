@@ -1,4 +1,3 @@
-import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import {
   copyFileSync,
   mkdirSync,
@@ -11,17 +10,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import type { Database } from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../../db/migrator';
+import { type Json, startOracle } from './oracle-stdio';
 
 // The Oracle MCP server's asset tools and protocol, driven over stdio against the real
 // migrated schema, with throwaway packs and projects on disk.
-
-// biome-ignore lint/suspicious/noExplicitAny: JSON-RPC replies are read field by field.
-type Json = Record<string, any>;
 
 /** A `.uasset` with the two things the Oracle reads: saved engine and name strings. */
 function writePackage(file: string, engine: string, names: string[]) {
@@ -86,45 +82,12 @@ function violations(schema: Json, value: unknown, at = '$'): string[] {
   ];
 }
 
-function startServer(env: Record<string, string>) {
-  const child: ChildProcessWithoutNullStreams = spawn(
-    process.execPath,
-    ['scripts/oracle-mcp/server.mjs'],
-    { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] },
-  );
-  const waiting = new Map<number, (message: Json) => void>();
-  createInterface({ input: child.stdout }).on('line', (line) => {
-    const message = JSON.parse(line);
-    waiting.get(message.id)?.(message);
-    waiting.delete(message.id);
-  });
-  let next = 1;
-  const rpc = (method: string, params?: Json) =>
-    new Promise<Json>((resolveReply, reject) => {
-      const id = next++;
-      const timer = setTimeout(() => reject(new Error(`timeout waiting for ${method}`)), 15_000);
-      waiting.set(id, (message) => {
-        clearTimeout(timer);
-        resolveReply(message);
-      });
-      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  const call = async (name: string, args: Json) =>
-    (await rpc('tools/call', { name, arguments: args })).result as Json;
-  const stop = async () => {
-    const exited = new Promise((done) => child.once('exit', done));
-    child.kill();
-    await exited;
-  };
-  return { rpc, call, stop };
-}
-
 describe('Oracle asset tools', () => {
   let dir: string;
   let library: string;
   let dbPath: string;
   let engines: string;
-  let server: ReturnType<typeof startServer>;
+  let server: ReturnType<typeof startOracle>;
   let schemas: Map<string, Json>;
   const ids: Record<string, number> = {};
 
@@ -307,7 +270,7 @@ describe('Oracle asset tools', () => {
     ).run();
     db.close();
 
-    server = startServer({ ORACLE_DB: dbPath, ORACLE_ENGINE_ROOT: engines });
+    server = startOracle({ ORACLE_DB: dbPath, ORACLE_ENGINE_ROOT: engines });
     const list = await server.rpc('tools/list', {});
     schemas = new Map(list.result.tools.map((t: Json) => [t.name, t.outputSchema]));
   });
@@ -682,7 +645,7 @@ describe('Oracle asset tools', () => {
   });
 
   it('offers every location when ORACLE_EXCLUDE is empty', async () => {
-    const open = startServer({ ORACLE_DB: dbPath, ORACLE_EXCLUDE: '' });
+    const open = startOracle({ ORACLE_DB: dbPath, ORACLE_EXCLUDE: '' });
     try {
       const result = await open.call('get_pack', { id: ids.inbox });
       expect(result.isError).toBeUndefined();

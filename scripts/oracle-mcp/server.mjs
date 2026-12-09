@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { assetTools, createAssetTools } from './asset-tools.mjs';
+import { courseArcTool, createCourseArc } from './course-arc.mjs';
 import { callDocsTool, docsToolNames, docsTools } from './docs-tools.mjs';
 import { createSearch } from './search.mjs';
 import { createUnityTools, unityTools } from './unity-tools.mjs';
@@ -36,7 +37,8 @@ const SERVER_INFO = { name: 'omnidex-oracle', title: 'Omnidex Oracle', version: 
 const INSTRUCTIONS =
   'Read-only access to one Omnidex library. For assets: search_assets finds owned packs, ' +
   'get_pack describes one, plan_import says how to bring it into an Unreal project. ' +
-  'For courses: search_lessons, then search_transcripts and get_context.';
+  'For courses: search_lessons, then search_transcripts and get_context; get_course_arc ' +
+  'lays out one section in teaching order.';
 const LIST_TTL_MS = 5 * 60 * 1000;
 
 const dbPath = process.env.ORACLE_DB ?? join(process.env.APPDATA ?? '.', 'omnidex', 'omnidex.db');
@@ -214,12 +216,14 @@ const tools = [
       },
     },
   },
+  courseArcTool,
   ...assetTools,
   ...unityTools,
   ...docsTools,
 ].map((tool) => ({ ...tool, annotations: { readOnlyHint: true, openWorldHint: false } }));
 const toolNames = new Set(tools.map((t) => t.name));
 const unity = createUnityTools(db);
+const courseArc = createCourseArc(db, { likeEscape, clampLimit });
 const assets = createAssetTools(db, {
   search,
   exclude: (process.env.ORACLE_EXCLUDE ?? 'telegram')
@@ -290,6 +294,7 @@ function callTool(name, args) {
       })
       .join('\n');
   }
+  if (name === 'get_course_arc') return courseArc(args);
   if (name === 'list_courses') {
     const rows = coursesStmt.all(likeEscape(String(args.query ?? '')));
     if (rows.length === 0) return 'No courses matched.';

@@ -11,6 +11,7 @@ It is a standalone stdio server speaking newline-delimited JSON-RPC. It opens th
 | `search_transcripts` | "Where does anyone explain X?" — BM25 over every cue, returns course, lesson, timestamp |
 | `search_lessons` | "Is X taught anywhere?" — matches lesson **titles**, ANDed as substrings |
 | `get_context` | "What was said around that timestamp?" — cues in a window |
+| `get_course_arc` | "What does this section build, start to finish?" — one section's lessons in teaching order, a transcript id for each, and the other files shipped with it |
 | `list_courses` | What is in the library, with video counts and hours |
 | `search_assets` | "Do I already own something for this?" — packs and indexed DCC files, BM25 over `assets_fts`, optionally one asset type or ecosystem. Each hit carries the id the next two tools take |
 | `get_pack` | "What exactly is this pack?" — path, kind on disk, the `/Game` folders its files expect, engine versions saved and listed, size, listing, Fab ownership record, whether the listing suggests a newer version |
@@ -97,6 +98,33 @@ Titles are also *complete*: every video has one, including the ones with no tran
 
 ```admonish tip title="Ask about titles first"
 When the question is "does my library cover X at all", `search_lessons` is the better first call. Use `search_transcripts` when the question is "where specifically is X explained".
+```
+
+## Read a section as an arc
+
+A course section is a narrative. An intro lesson states the goal, the middle lessons build parts, a late one puts them together and the last ships the result. A flat list of titles loses that shape, and the shape is what shows which assets a section assumes you already have. `get_course_arc` (`scripts/oracle-mcp/course-arc.mjs`) returns it:
+
+```
+Complete VFX Niagara in Unreal Engine 5 — 16 - Fire Slash  (11 lessons, 1.3 h)
+DIR: D:\Courses\...\16 - Fire Slash
+
+   1. 001 Intro to fire slash                     0m  sub_id=321225  [FIRST — goal]
+   ...
+  11. 011 Adding glow effect and final touches   14m  sub_id=321255  [LAST — result]
+
+COMPANION FILES (1):
+  doc  Fire_Slash_Finished/Saved/AutoScreenshot.png
+```
+
+It adds two things title search does not have:
+
+- **A transcript id per lesson.** `sub_id` goes straight into `get_context`, so one particular lesson can be read. A subtitle is matched to its video by file name (`lesson.mp4.srt`, `lesson.srt` and `lesson.en_US.vtt` all belong to `lesson.mp4`), not by position, because lessons without a leading number share one sort position.
+- **Whether the creator shipped anything.** Companion files are the indexed files under the section that are not its lessons. `.uproject` and `.uasset` files are not indexed, so a listed folder is a pointer: look in `DIR:` for the rest.
+
+A section is a folder of lessons. When the text matches several, the tool lists them and asks for more of the name or a `course`; it never guesses.
+
+```admonish tip title="Read the ends first"
+Call `get_course_arc`, then `get_context` on the first and last lessons, before the middle ones. From those two, write down every mesh, rig, animation and texture the section assumes exists. Most sections ship no files, so those inputs have to be built or found first.
 ```
 
 ## Configure it
