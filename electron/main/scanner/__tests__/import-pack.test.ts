@@ -189,131 +189,243 @@ describe('import-pack', () => {
 
     // Undo removes what the first run wrote, but not a file changed since.
     appendFileSync(join(content, 'Readme.txt'), ' edited in the project');
-    const undone = run('--undo', done.json.receipt);
+    const undone = run('--undo', done.json.receipt, '--editor-is-closed');
     expect(undone.err).toBe('');
     expect(undone.json).toMatchObject({ removed: 2, state: 'undone' });
     expect(undone.json.kept).toEqual([join(content, 'Readme.txt')]);
     expect(tree(content)).toEqual(['Readme.txt']);
-    expect(run('--undo', done.json.receipt).json).toMatchObject({ removed: 0, state: 'undone' });
+    expect(run('--undo', done.json.receipt, '--editor-is-closed').json).toMatchObject({
+      removed: 0,
+      state: 'undone',
+    });
   });
 
-  it('rolls a failed copy back to nothing', async () => {
-    const out = join(dir, 'rollback');
+  it('pins the digest to the size and date of every source file', () => {
+    const target = project('Pinned');
+    const source = join(library, 'SwordPack', 'Readme.txt');
+    const { digest } = planFor(target);
+    // Same size, new date: a file replaced in the pack after the plan was read.
+    utimesSync(source, new Date(), new Date());
+    try {
+      expect(planFor(target).digest).not.toBe(digest);
+      expect(apply(target, digest, '--accept', 'ownership-not-recorded').code).toBe(2);
+    } finally {
+      utimesSync(source, old, old);
+    }
+    expect(planFor(target).digest).toBe(digest);
+  });
+
+  it('will not use a receipt path that is taken', () => {
+    const target = project('Taken');
+    const receiptPath = join(dir, 'taken', 'receipt.json');
+    writeFile(`${receiptPath}.part`, 'someone else is writing this');
+    const { digest } = planFor(target);
+    const refused = apply(
+      target,
+      digest,
+      '--accept',
+      'ownership-not-recorded',
+      '--receipt',
+      receiptPath,
+    );
+    expect(refused.code).toBe(2);
+    expect(readFileSync(`${receiptPath}.part`, 'utf8')).toBe('someone else is writing this');
+    expect(tree(dirname(target))).toEqual(['Taken.uproject']);
+  });
+
+  /** A project folder and a receipt for copies into it, as a run would write them. */
+  const staged = (name: string) => {
+    const out = join(dir, name);
+    const projectFile = join(out, 'Game.uproject');
+    writeFile(projectFile, '{}');
+    const receiptPath = join(out, 'receipt.json');
     const source = join(library, 'SwordPack', 'Readme.txt');
     const size = statSync(source).size;
-    const receiptPath = join(out, 'receipt.json');
-    const receipt: Receipt = {
-      tool: 'omnidex-import-pack',
-      state: 'started',
-      started: new Date().toISOString(),
-      files: [],
-      folders: [],
-    };
-    const copies = [
-      { from: source, to: join(out, 'Content', 'A', 'One.txt'), size, mtimeMs: old.getTime() },
-      {
-        from: join(library, 'gone.txt'),
-        to: join(out, 'Content', 'A', 'B', 'Two.txt'),
-        size,
-        mtimeMs: 0,
-      },
-    ];
-    await expect(copyAll(copies, receiptPath, receipt, 2 ** 40)).rejects.toThrow('rolled back');
-    expect(tree(out)).toEqual(['receipt.json']);
-    expect(JSON.parse(readFileSync(receiptPath, 'utf8')).state).toBe('rolled-back');
-
-    // A file that appears at a destination after the check is not replaced or removed.
-    const theirs = join(out, 'Content', 'Theirs.txt');
-    mkdirSync(dirname(theirs), { recursive: true });
-    writeFileSync(theirs, 'someone else wrote this');
-    const clash = [{ from: source, to: theirs, size, mtimeMs: old.getTime() }];
-    const second = { ...receipt, state: 'started' as const };
-    await expect(copyAll(clash, join(out, 'receipt2.json'), second, 2 ** 40)).rejects.toThrow();
-    expect(readFileSync(theirs, 'utf8')).toBe('someone else wrote this');
-  });
-
-  it('undoes a run that died, removing partial files but not larger or older ones', () => {
-    const out = join(dir, 'died');
-    const partial = join(out, 'Content', 'Partial.uasset');
-    const grown = join(out, 'Content', 'Grown.uasset');
-    const earlier = join(out, 'Content', 'Earlier.uasset');
-    mkdirSync(dirname(partial), { recursive: true });
-    writeFileSync(partial, 'half');
-    writeFileSync(grown, 'longer than the source was');
-    writeFileSync(earlier, 'x');
-    utimesSync(earlier, old, old);
-    const receiptPath = join(out, 'receipt.json');
-    writeFile(join(out, 'Died.uproject'), '{}');
-    const entry = (to: string) => ({ from: 'unused', to, size: 8, mtimeMs: old.getTime() });
-    const receipt = (files: unknown[], folders: string[]) =>
-      JSON.stringify({
+    const copyTo = (...parts: string[]) => ({
+      from: source,
+      to: join(out, 'Content', ...parts),
+      size,
+      mtimeMs: old.getTime(),
+    });
+    const receipt = (state: Receipt['state'], files: unknown[], more: Json = {}): Receipt =>
+      ({
         tool: 'omnidex-import-pack',
-        state: 'started',
-        started: new Date(Date.now() - 60_000).toISOString(),
-        plan: { project: { file: join(out, 'Died.uproject') } },
+        state,
+        started: new Date().toISOString(),
+        plan: { project: { file: projectFile } },
         files,
-        folders,
-      });
-    writeFileSync(
-      receiptPath,
-      receipt([entry(partial), entry(grown), entry(earlier)], [dirname(partial)]),
-    );
-    expect(undo(receiptPath)).toMatchObject({ removed: 1, kept: [grown, earlier] });
-    expect(existsSync(partial)).toBe(false);
-    expect(() => undo(join(out, 'Content', 'Grown.uasset'))).toThrow('receipt');
-  });
-
-  it('will not let a receipt point undo at files outside the project', () => {
-    const out = join(dir, 'forged');
-    writeFile(join(out, 'Game.uproject'), '{}');
-    const victim = join(dir, 'victim.txt');
-    writeFileSync(victim, 'not yours');
-    const inside = join(out, 'Content', 'A.uasset');
-    writeFile(inside, 'a');
-    const exact = (to: string) => {
-      const now = statSync(to);
-      return { from: 'unused', to, size: now.size, mtimeMs: now.mtimeMs };
-    };
-    const forge = (
-      files: unknown[],
-      folders: string[] = [],
-      projectFile = join(out, 'Game.uproject'),
-    ) => {
-      const path = join(out, `receipt-${Math.random().toString(16).slice(2)}.json`);
-      writeFileSync(
-        path,
-        JSON.stringify({
-          tool: 'omnidex-import-pack',
-          state: 'complete',
-          started: new Date().toISOString(),
-          plan: { project: { file: projectFile } },
-          files,
-          folders,
-        }),
-      );
+        folders: [],
+        ...more,
+      }) as Receipt;
+    const save = (value: Receipt, path = receiptPath) => {
+      writeFileSync(path, JSON.stringify(value));
       return path;
     };
-    // A file elsewhere, the project file itself, a climb out of Content, a folder
-    // elsewhere, and a project that does not exist: each stops the undo whole.
-    for (const receipt of [
-      forge([exact(inside), exact(victim)]),
-      forge([exact(join(out, 'Game.uproject'))]),
-      forge([{ ...exact(victim), to: join(out, 'Content', '..', '..', 'victim.txt') }]),
-      forge([exact(inside)], [dir]),
-      forge([exact(inside)], [], join(out, 'Missing.uproject')),
-      forge([{ to: inside }]),
-    ]) {
-      expect(() => undo(receipt)).toThrow();
+    return { out, projectFile, receiptPath, source, size, copyTo, receipt, save };
+  };
+
+  it('rolls a failed copy back to nothing', async () => {
+    const s = staged('rollback');
+    const gone = { ...s.copyTo('A', 'B', 'Two.txt'), from: join(library, 'gone.txt') };
+    const failing = copyAll(
+      [s.copyTo('A', 'One.txt'), gone],
+      s.receiptPath,
+      s.receipt('started', []),
+      2 ** 40,
+    );
+    await expect(failing).rejects.toThrow('rolled back');
+    expect(tree(s.out)).toEqual(['Game.uproject', 'receipt.json']);
+    const after = JSON.parse(readFileSync(s.receiptPath, 'utf8'));
+    expect(after).toMatchObject({ state: 'rolled-back', leftBehind: [] });
+    expect(undo(s.receiptPath)).toMatchObject({ removed: 0, state: 'rolled-back' });
+  });
+
+  it('rolls back the files before a folder that cannot be made', async () => {
+    // A plain file stands where the pack has a folder: the copy before it must go too.
+    const s = staged('blocked-folder');
+    writeFile(join(s.out, 'Content', 'Meshes'), 'a file, not a folder');
+    const run2 = copyAll(
+      [s.copyTo('Materials', 'One.txt'), s.copyTo('Meshes', 'Two.txt')],
+      join(s.out, 'r.json'),
+      s.receipt('started', []),
+      2 ** 40,
+    );
+    await expect(run2).rejects.toThrow('rolled back');
+    expect(tree(join(s.out, 'Content'))).toEqual(['Meshes']);
+    expect(readFileSync(join(s.out, 'Content', 'Meshes'), 'utf8')).toBe('a file, not a folder');
+  });
+
+  it('never replaces or removes a file that appears at a destination', async () => {
+    const s = staged('appeared');
+    const theirs = s.copyTo('Theirs.txt');
+    writeFile(theirs.to, 'someone else wrote this');
+    const clash = copyAll(
+      [s.copyTo('Mine.txt'), theirs],
+      s.receiptPath,
+      s.receipt('started', []),
+      2 ** 40,
+    );
+    await expect(clash).rejects.toThrow('rolled back');
+    expect(tree(join(s.out, 'Content'))).toEqual(['Theirs.txt']);
+    expect(readFileSync(theirs.to, 'utf8')).toBe('someone else wrote this');
+  });
+
+  it('undoes a run that died: what it finished, and the one file it was writing', () => {
+    const s = staged('died');
+    const finished = s.copyTo('Finished.txt');
+    const partial = s.copyTo('Partial.txt');
+    const never = s.copyTo('NeverReached.txt');
+    // The run finished file 0 and died inside file 1. File 2 was copied later by another
+    // run, and is equal to the source like any import.
+    for (const copy of [finished, never]) {
+      writeFile(copy.to, readFileSync(s.source, 'utf8'));
+      utimesSync(copy.to, old, old);
     }
+    s.save(s.receipt('started', [finished, partial, never], { folders: [join(s.out, 'Content')] }));
+    writeFileSync(`${s.receiptPath}.journal`, 'b 0\nd 0\nb 1\n');
+    writeFile(partial.to, 'no');
+    expect(undo(s.receiptPath)).toMatchObject({ removed: 2, kept: [], state: 'undone' });
+    expect(tree(join(s.out, 'Content'))).toEqual(['NeverReached.txt']);
+    expect(existsSync(`${s.receiptPath}.journal`)).toBe(false);
+  });
+
+  it('keeps an unfinished file that is older than the run or larger than its source', () => {
+    const s = staged('not-partial');
+    const olderFile = s.copyTo('Older.txt');
+    writeFile(olderFile.to, 'x');
+    utimesSync(olderFile.to, old, old);
+    s.save(s.receipt('started', [olderFile]));
+    writeFileSync(`${s.receiptPath}.journal`, 'b 0\n');
+    expect(undo(s.receiptPath)).toMatchObject({ removed: 0, kept: [olderFile.to] });
+
+    const second = join(s.out, 'second.json');
+    const larger = s.copyTo('Larger.txt');
+    s.save(s.receipt('started', [larger]), second);
+    writeFileSync(`${second}.journal`, 'b 0\n');
+    writeFile(larger.to, 'longer than the source file is');
+    expect(undo(second)).toMatchObject({ removed: 0, kept: [larger.to] });
+  });
+
+  it('will not let a receipt point undo at files the run did not write', () => {
+    const s = staged('forged');
+    const victim = join(dir, 'victim.txt');
+    writeFileSync(victim, 'not yours');
+    const asset = s.copyTo('Asset.uasset');
+    writeFile(asset.to, 'made in the editor, never imported');
+    const exact = (to: string) => ({
+      ...s.copyTo(),
+      to,
+      size: statSync(to).size,
+      mtimeMs: statSync(to).mtimeMs,
+    });
+    let n = 0;
+    const forge = (value: Receipt) => s.save(value, join(s.out, `forged-${n++}.json`));
+
+    // Paths outside Content and Plugins, a source inside the project, and a project that
+    // does not exist: each stops the undo whole.
+    for (const forged of [
+      forge(s.receipt('complete', [exact(asset.to), exact(victim)])),
+      forge(s.receipt('complete', [exact(s.projectFile)])),
+      forge(
+        s.receipt('complete', [
+          { ...exact(victim), to: join(s.out, 'Content', '..', '..', 'victim.txt') },
+        ]),
+      ),
+      forge(s.receipt('complete', [exact(asset.to)], { folders: [dir] })),
+      forge(s.receipt('complete', [{ ...exact(asset.to), from: asset.to }])),
+      forge(s.receipt('complete', [{ to: asset.to }])),
+      forge(s.receipt('complete', [null])),
+      forge(
+        s.receipt('complete', [exact(asset.to)], {
+          plan: { project: { file: join(s.out, 'No.uproject') } },
+        }),
+      ),
+    ]) {
+      expect(() => undo(forged)).toThrow();
+    }
+
+    // Sizes, dates and states in the receipt count for nothing: the file is compared
+    // with the source on disk, and a run that claims to have died needs its journal.
+    const lying = { ...asset, size: 1e300, mtimeMs: 0 };
+    const claims = s.receipt('started', [lying], { started: '1970-01-01T00:00:00.000Z' });
+    expect(undo(forge(claims))).toMatchObject({ removed: 0 });
+    expect(undo(forge(s.receipt('complete', [exact(asset.to)])))).toMatchObject({
+      removed: 0,
+      kept: [asset.to],
+    });
+    const journalled = forge(s.receipt('started', [lying]));
+    writeFile(join(s.out, 'Content', 'Later.txt'), 'x');
+    writeFileSync(`${journalled}.journal`, 'b 0\n');
+    expect(undo(journalled)).toMatchObject({ removed: 0, kept: [asset.to] });
+
     // A folder under Content that is a link to somewhere else is not in the project.
     const outside = join(dir, 'outside');
     writeFile(join(outside, 'B.uasset'), 'b');
-    symlinkSync(outside, join(out, 'Content', 'Linked'), 'junction');
-    const linked = join(out, 'Content', 'Linked', 'B.uasset');
-    expect(() => undo(forge([exact(linked)]))).toThrow('outside');
+    symlinkSync(outside, join(s.out, 'Content', 'Linked'), 'junction');
+    const linked = join(s.out, 'Content', 'Linked', 'B.uasset');
+    expect(() => undo(forge(s.receipt('complete', [exact(linked)])))).toThrow('outside');
+
     expect(readFileSync(victim, 'utf8')).toBe('not yours');
-    expect(existsSync(inside)).toBe(true);
+    expect(readFileSync(asset.to, 'utf8')).toBe('made in the editor, never imported');
     expect(existsSync(join(outside, 'B.uasset'))).toBe(true);
+  });
+
+  it('checks for an open editor before undo removes anything', () => {
+    const s = staged('editor-open');
+    const copy = s.copyTo('One.txt');
+    writeFile(copy.to, readFileSync(s.source, 'utf8'));
+    utimesSync(copy.to, old, old);
+    s.save(s.receipt('complete', [copy]));
+    const seen: string[] = [];
+    expect(() =>
+      undo(s.receiptPath, (projectFile) => {
+        seen.push(projectFile);
+        throw new Error('editor is open');
+      }),
+    ).toThrow('editor is open');
+    expect(seen).toEqual([s.projectFile]);
+    expect(existsSync(copy.to)).toBe(true);
+    expect(undo(s.receiptPath)).toMatchObject({ removed: 1 });
   });
 
   it('refuses to copy through a folder that links out of the project', () => {
@@ -335,6 +447,30 @@ describe('import-pack', () => {
     expect(tree(elsewhere)).toEqual([]);
   });
 
+  it('refuses a link standing where a file would go, even one that points nowhere', (context) => {
+    const target = project('Dangling');
+    const planted = join(library, 'planted.txt');
+    const spot = join(dirname(target), 'Content', 'SwordPack', 'Readme.txt');
+    mkdirSync(dirname(spot), { recursive: true });
+    try {
+      symlinkSync(planted, spot, 'file');
+    } catch {
+      // File links need a privilege on some Windows machines; nothing to test without one.
+      context.skip();
+    }
+    const { json } = run('--id', String(swords), '--project', target);
+    expect(json.applicable).toBe(false);
+    const refused = apply(
+      target,
+      json.digest,
+      '--accept',
+      'ownership-not-recorded,destination-exists',
+    );
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain('not a plain file');
+    expect(existsSync(planted)).toBe(false);
+  });
+
   it('treats an editor with this project, or with no project named, as open', () => {
     const mine = 'D:\\Games\\Real\\Real.uproject';
     const other = 'UE "C:\\UE_5.9\\UnrealEditor.exe" "D:\\Games\\Other\\Other.uproject" -log';
@@ -347,6 +483,12 @@ describe('import-pack', () => {
       ),
     ).toContain('REAL');
     expect(editorBlocking(['UE'], mine)).toBe('UE');
-    expect(editorBlocking(['UE "C:\\UE_5.9\\UnrealEditor.exe"'], mine)).not.toBeNull();
+    expect(editorBlocking(['UE "C:\\UE_4.27\\UE4Editor.exe"'], mine)).not.toBeNull();
+    expect(
+      editorBlocking(
+        ['UE "C:\\UE\\UnrealEditor.exe" "D:\\Jeux\\Café\\Café.uproject"'],
+        'D:\\Jeux\\Café\\Café.uproject',
+      ),
+    ).not.toBeNull();
   });
 });

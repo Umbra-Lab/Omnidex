@@ -15,10 +15,17 @@ export interface Receipt {
   [key: string]: unknown;
 }
 
+export interface Totals {
+  files: number;
+  bytes: number;
+  skipped: number;
+  fingerprint: string;
+}
+
 export function planDigest(
   plan: Record<string, unknown>,
   scope: string,
-  totals: { files: number; bytes: number; skipped: number } | null,
+  totals: Totals | null,
 ): string;
 export function editorBlocking(lines: string[], projectFile: string): string | null;
 export function copyAll(
@@ -27,4 +34,7 @@ export function copyAll(
   receipt: Receipt,
   limitBytes: number,
 ): Promise<void>;
-export function undo(receiptPath: string): { removed: number; kept: string[]; state: string };
+export function undo(
+  receiptPath: string,
+  check?: (projectFile: string) => void,
+): { removed: number; kept: string[]; state: string };

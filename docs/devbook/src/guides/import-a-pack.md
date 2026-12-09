@@ -36,9 +36,9 @@ The script plans again and copies only if all of these hold:
 | Check | Why |
 |---|---|
 | The plan is not `blocked` | A blocked plan would overwrite, load in the wrong engine or land in the wrong place |
-| `--plan` names the plan's digest | What is copied is what you read. Any change to the pack or the project gives another digest |
+| `--plan` names the plan's digest | What is copied is what you read. The digest covers the plan and the size and date of every source file, so a pack or project that changed gives another one |
 | `--accept` names every warning code in the plan | Each warning is a decision, such as shipping a pack with no ownership record |
-| No destination file differs from the pack's | Identical files are skipped; a different one stops the run before anything is copied |
+| No destination file differs from the pack's | Identical files are skipped; a different one, or a link standing in a file's place, stops the run before anything is copied |
 | Every destination is really inside the project | A folder under `Content` can be a link to somewhere else, the library included |
 | No Unreal editor has the project open | The editor holds assets in memory and would not see the new files cleanly |
 | The copy leaves `--reserve-gb` free (default 5) | A full disk mid-copy is the worst time to find out |
@@ -53,13 +53,15 @@ The script prints what is left: fix up redirectors, resave for the project's eng
 node scripts/import-pack/import-pack.mjs --undo "D:/Games/Mine/Saved/OmnidexImports/2026-12-08T21-40-00-000Z-asset-1234.json"
 ```
 
-Undo removes each file the run copied, if it is still as copied, then the folders the run made. A file you changed since stays and is listed. The receipt records what happened either way.
+Undo removes each file the run copied, if it still equals its source in the library, then the folders the run made. A file you changed since stays and is listed, and so does every file when the library is not attached, because there is nothing to compare with. Close the editor first: undo checks for it as an import does.
 
-A receipt is only a file, so undo does not trust it: every path in it must lie in the `Content` or `Plugins` folder of a project that exists, or nothing is removed.
+A receipt is only a file, so undo does not trust it. Every path in it must lie in the `Content` or `Plugins` folder of a project that exists, and the sizes and dates it records count for nothing.
 
 ## If a run fails
 
-A copy that fails partway is rolled back: the files it wrote are removed and the receipt says `rolled-back`. If the process itself is killed, the receipt still says `started`, and `--undo` on it removes what was written, partial files included.
+A copy that fails partway is rolled back: the files it wrote are removed and the receipt says `rolled-back`. If a file could not be removed, the message says so, and `--undo` on the receipt tries again.
+
+If the process itself is killed, the receipt still says `started`. Beside it is a journal (`<receipt>.journal`) that records each file as the run began and finished it. `--undo` removes the files the journal shows as finished and the one it shows as begun, and leaves every other file alone, including one a later run put at a planned path.
 
 ## Options
 
