@@ -9,7 +9,8 @@
  * project folder shows up.
  */
 
-const SUBTITLE = /(\.[a-z]{2}([_-][A-Za-z]{2})?)?\.(srt|vtt)$/i;
+const SUBTITLE = /\.(srt|vtt)$/i;
+const LANGUAGE = /\.[a-z]{2,3}([_-][a-z]{2})?$/i;
 const EXTENSION = /\.[^./]+$/;
 
 export const courseArcTool = {
@@ -55,7 +56,7 @@ function diskFolder(absPath) {
 export function createCourseArc(db, { likeEscape, clampLimit }) {
   // Lessons whose folder path, or whose course when they sit at its root, holds the text.
   const candidatesStmt = db.prepare(`
-    SELECT c.asset_id, c.rel_path, COALESCE(a.display_title, a.name) AS course
+    SELECT c.asset_id, c.rel_path, a.name, COALESCE(a.display_title, a.name) AS course
     FROM course_files c
     JOIN assets a ON a.id = c.asset_id
     WHERE c.kind = 'video'
@@ -86,10 +87,28 @@ export function createCourseArc(db, { likeEscape, clampLimit }) {
     for (const row of candidatesStmt.all(like, like, `%${likeEscape(course)}%`)) {
       const folder = folderOf(row.rel_path);
       const key = `${row.asset_id}\u0000${folder}`;
-      const into = fold(folder || row.course).includes(section) ? sections : ofNamedCourse;
+      const named = fold(`${row.course} ${row.name}`).includes(section);
+      // The query also returns lessons whose own file name holds the text: not a section.
+      const into = fold(folder || row.course).includes(section)
+        ? sections
+        : named
+          ? ofNamedCourse
+          : null;
+      if (!into) continue;
       const entry = into.get(key) ?? { ...row, folder, lessons: 0 };
       entry.lessons++;
       into.set(key, entry);
+    }
+    // A section that holds lessons in a subfolder matches twice, once as itself and once
+    // as the path of that subfolder. The folder whose own name holds the text is meant.
+    if (sections.size > 1) {
+      const byName = [...sections].filter(([, s]) =>
+        fold(s.folder.slice(s.folder.lastIndexOf('/') + 1) || s.course).includes(section),
+      );
+      if (byName.length === 1) {
+        sections.clear();
+        sections.set(...byName[0]);
+      }
     }
     const listed = (found) => {
       const lines = [...found.values()]
@@ -112,30 +131,40 @@ export function createCourseArc(db, { likeEscape, clampLimit }) {
     // Lessons are the videos directly in the folder; anything deeper is shipped with it.
     const direct = (f) => folderOf(f.rel_path) === folder;
     const lessons = files.filter((f) => f.kind === 'video' && direct(f));
+    const name = (f) => fileOf(f.rel_path).replace(EXTENSION, '');
+    // A subtitle belongs to the lesson its name starts with: `lesson.mp4.srt`,
+    // `lesson.srt` and `lesson.en_US.vtt` all belong to `lesson.mp4`. The names are
+    // tried against the lessons that exist, longest first, because a lesson's own name
+    // can end in something that looks like a language tag (`Mesh v2.fx.mp4`).
+    const lessonOf = new Map(
+      lessons.flatMap((l) => [fold(fileOf(l.rel_path)), fold(name(l))].map((n) => [n, l])),
+    );
     const subtitles = new Map();
     for (const f of files) {
       if (f.kind !== 'subtitle' || !direct(f)) continue;
-      // `lesson.mp4.srt`, `lesson.srt` and `lesson.en_US.vtt` all belong to `lesson.mp4`.
-      const stem = fold(
-        fileOf(f.rel_path)
-          .replace(SUBTITLE, '')
-          .replace(/\.(mp4|mkv|webm|avi|mov)$/i, ''),
-      );
-      if (!subtitles.has(stem)) subtitles.set(stem, f.id);
+      const whole = fold(fileOf(f.rel_path).replace(SUBTITLE, ''));
+      const lesson = lessonOf.get(whole) ?? lessonOf.get(whole.replace(LANGUAGE, ''));
+      if (lesson && !subtitles.has(lesson)) subtitles.set(lesson, f.id);
     }
-    const shown = lessons.slice(0, limit);
-    const name = (f) => fileOf(f.rel_path).replace(EXTENSION, '');
     const minutes = (s) => (s ? `${Math.round(s / 60)}m` : '—');
-    const width = Math.max(...shown.map((l) => name(l).length));
+    // When the list is cut, the last lesson still shows: it is one of the two to read.
+    const cut = lessons.length > limit;
+    const shown = cut ? lessons.slice(0, Math.max(limit - 1, 1)) : lessons;
+    const last = lessons.length - 1;
+    const width = Math.max(...[...shown, lessons[last]].map((l) => name(l).length));
     const hours = lessons.reduce((n, l) => n + (l.duration_seconds ?? 0), 0) / 3600;
-    const body = shown.map((lesson, i) => {
-      const sub = subtitles.get(fold(name(lesson)));
-      const mark =
-        i === 0 ? '  [FIRST — goal]' : i === lessons.length - 1 ? '  [LAST — result]' : '';
+    const line = (lesson, i) => {
+      const sub = subtitles.get(lesson);
+      const mark = i === 0 ? '  [FIRST — goal]' : i === last ? '  [LAST — result]' : '';
       const id = sub ? `sub_id=${sub}` : 'no transcript';
       return `  ${String(i + 1).padStart(2)}. ${name(lesson).padEnd(width)}  ${minutes(lesson.duration_seconds).padStart(4)}  ${id}${mark}`;
-    });
-    if (lessons.length > shown.length) body.push(`  ... ${lessons.length - shown.length} more`);
+    };
+    const body = shown.map(line);
+    if (cut) {
+      const hidden = lessons.length - shown.length - (last > 0 ? 1 : 0);
+      if (hidden > 0) body.push(`  ... ${hidden} more`);
+      if (last > 0) body.push(line(lessons[last], last));
+    }
 
     const extras = files.filter(
       (f) => !(direct(f) && (f.kind === 'video' || f.kind === 'subtitle')),

@@ -57,6 +57,13 @@ describe('Oracle get_course_arc', () => {
     add(niagara, root, '16 - Fire Slash/002 Building the mesh.en_US.vtt', 'subtitle', 2);
     add(niagara, root, '16 - Fire Slash/Fire_Slash_Finished/Saved/AutoScreenshot.png', 'doc');
     add(niagara, root, '17 - Intro 100%_done/001 Welcome.mp4', 'video', 1, 60);
+    // A section with lessons in a subfolder, and lesson names that end like a language tag.
+    add(niagara, root, '18 - Ice Wall/001 Start.mp4', 'video', 1, 60);
+    add(niagara, root, '18 - Ice Wall/002 Mesh v2.fx.mp4', 'video', 2, 60);
+    add(niagara, root, '18 - Ice Wall/002 Mesh v2.fx.srt', 'subtitle', 2);
+    add(niagara, root, '18 - Ice Wall/003 Export.to.UE.mp4', 'video', 3, 60);
+    add(niagara, root, '18 - Ice Wall/003 Export.to.UE.srt', 'subtitle', 3);
+    add(niagara, root, '18 - Ice Wall/Bonus/001 Extra.mp4', 'video', 1, 60);
     add(basics, 'D:\\Courses\\Blender Basics', '01 - Intro/001 Hello.mp4', 'video', 1, 60);
     add(flat, 'D:\\Courses\\Flat Course', '001 Only lesson.mp4', 'video', 1, 120);
     db.prepare('INSERT INTO transcript_cues (file_id, start_ms, text) VALUES (?, 0, ?)').run(
@@ -127,6 +134,32 @@ describe('Oracle get_course_arc', () => {
   it('answers empty and unmatched input without failing', async () => {
     expect(await arc({ section: '  ' })).toBe('Empty section.');
     expect(await arc({ section: 'zzz no such section' })).toBe('No section matched.');
-    expect(await arc({ section: 'fire slash', limit: 1 })).toContain('... 2 more');
+    // A lesson's own file name is not a section name.
+    expect(await arc({ section: 'welcome' })).toBe('No section matched.');
+  });
+
+  it('picks the section itself when it also holds lessons in a subfolder', async () => {
+    const text = await arc({ section: 'ice wall' });
+    expect(text.split('\n')[0]).toBe('Niagara VFX — 18 - Ice Wall  (3 lessons, 0.1 h)');
+    expect(text).toContain('video  Bonus/001 Extra.mp4');
+    expect(await arc({ section: 'bonus' })).toContain('18 - Ice Wall/Bonus  (1 lessons');
+  });
+
+  it('pairs a subtitle with a lesson whose name ends like a language tag', async () => {
+    const lessons = (await arc({ section: 'ice wall' }))
+      .split('\n')
+      .filter((l) => /^\s+\d+\. /.test(l));
+    expect(lessons[0]).toContain('no transcript');
+    expect(lessons[1]).toContain(`sub_id=${ids['18 - Ice Wall/002 Mesh v2.fx.srt']}`);
+    expect(lessons[2]).toContain(`sub_id=${ids['18 - Ice Wall/003 Export.to.UE.srt']}`);
+  });
+
+  it('always shows the last lesson when the list is cut', async () => {
+    const lessons = (await arc({ section: 'fire slash', limit: 2 })).split('\n');
+    const numbered = lessons.filter((l) => /^\s+(\d+\. |\.\.\. )/.test(l)).map((l) => l.trim());
+    expect(numbered).toHaveLength(3);
+    expect(numbered[0]).toMatch(/^1\. 001 .*\[FIRST — goal\]$/);
+    expect(numbered[1]).toBe('... 1 more');
+    expect(numbered[2]).toMatch(/^3\. 003 .*\[LAST — result\]$/);
   });
 });
