@@ -53,6 +53,7 @@ assert.deepEqual(list.result.tools.map((t) => t.name).sort(), [
   'docs_verify',
   'docs_versions',
   'get_context',
+  'get_course_arc',
   'get_pack',
   'list_courses',
   'plan_import',
