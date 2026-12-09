@@ -14,9 +14,10 @@
 node scripts/import-pack/import-pack.mjs --id 1234 --project D:/Games/Mine/Mine.uproject
 ```
 
-This prints the plan, changes nothing, and ends with two lines:
+This prints the plan, changes nothing, and ends with what the copy would move and how to apply it:
 
 ```
+Would copy 443 file(s), 812.4 MB; 0 identical file(s) are already there.
 Plan digest: 3f9c2a7be01d4c55
 To apply: --apply --plan 3f9c2a7be01d4c55 --accept ownership-not-recorded
 ```
@@ -38,6 +39,7 @@ The script plans again and copies only if all of these hold:
 | `--plan` names the plan's digest | What is copied is what you read. Any change to the pack or the project gives another digest |
 | `--accept` names every warning code in the plan | Each warning is a decision, such as shipping a pack with no ownership record |
 | No destination file differs from the pack's | Identical files are skipped; a different one stops the run before anything is copied |
+| Every destination is really inside the project | A folder under `Content` can be a link to somewhere else, the library included |
 | No Unreal editor has the project open | The editor holds assets in memory and would not see the new files cleanly |
 | The copy leaves `--reserve-gb` free (default 5) | A full disk mid-copy is the worst time to find out |
 
@@ -52,6 +54,8 @@ node scripts/import-pack/import-pack.mjs --undo "D:/Games/Mine/Saved/OmnidexImpo
 ```
 
 Undo removes each file the run copied, if it is still as copied, then the folders the run made. A file you changed since stays and is listed. The receipt records what happened either way.
+
+A receipt is only a file, so undo does not trust it: every path in it must lie in the `Content` or `Plugins` folder of a project that exists, or nothing is removed.
 
 ## If a run fails
 

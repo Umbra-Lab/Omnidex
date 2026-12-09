@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -96,6 +97,10 @@ describe('import-pack', () => {
     db.prepare(
       "INSERT INTO scan_locations (id, name, path, created_date) VALUES (1, 'Organized', ?, '2026-01-01')",
     ).run(library);
+    // A scan location on a drive that is not attached must not stop a plan.
+    db.exec(
+      "INSERT INTO scan_locations (id, name, path, created_date) VALUES (2, 'Unplugged', 'B:/Not Attached/Packs', '2026-01-01')",
+    );
     swords = Number(
       db
         .prepare(
@@ -114,6 +119,8 @@ describe('import-pack', () => {
     const { code, json } = run('--id', String(swords), '--project', target);
     expect(code).toBe(0);
     expect(json.applied).toBe(false);
+    expect(json.applicable).toBe(true);
+    expect(json.totals).toMatchObject({ files: 3, skipped: 0 });
     expect(json.digest).toMatch(/^[0-9a-f]{16}$/);
     expect(json.plan.status).toBe('review');
     expect([tree(library), tree(dirname(target))]).toEqual(before);
@@ -183,6 +190,7 @@ describe('import-pack', () => {
     // Undo removes what the first run wrote, but not a file changed since.
     appendFileSync(join(content, 'Readme.txt'), ' edited in the project');
     const undone = run('--undo', done.json.receipt);
+    expect(undone.err).toBe('');
     expect(undone.json).toMatchObject({ removed: 2, state: 'undone' });
     expect(undone.json.kept).toEqual([join(content, 'Readme.txt')]);
     expect(tree(content)).toEqual(['Readme.txt']);
@@ -235,20 +243,96 @@ describe('import-pack', () => {
     writeFileSync(earlier, 'x');
     utimesSync(earlier, old, old);
     const receiptPath = join(out, 'receipt.json');
+    writeFile(join(out, 'Died.uproject'), '{}');
     const entry = (to: string) => ({ from: 'unused', to, size: 8, mtimeMs: old.getTime() });
-    writeFileSync(
-      receiptPath,
+    const receipt = (files: unknown[], folders: string[]) =>
       JSON.stringify({
         tool: 'omnidex-import-pack',
         state: 'started',
         started: new Date(Date.now() - 60_000).toISOString(),
-        files: [entry(partial), entry(grown), entry(earlier)],
-        folders: [dirname(partial)],
-      }),
+        plan: { project: { file: join(out, 'Died.uproject') } },
+        files,
+        folders,
+      });
+    writeFileSync(
+      receiptPath,
+      receipt([entry(partial), entry(grown), entry(earlier)], [dirname(partial)]),
     );
     expect(undo(receiptPath)).toMatchObject({ removed: 1, kept: [grown, earlier] });
     expect(existsSync(partial)).toBe(false);
     expect(() => undo(join(out, 'Content', 'Grown.uasset'))).toThrow('receipt');
+  });
+
+  it('will not let a receipt point undo at files outside the project', () => {
+    const out = join(dir, 'forged');
+    writeFile(join(out, 'Game.uproject'), '{}');
+    const victim = join(dir, 'victim.txt');
+    writeFileSync(victim, 'not yours');
+    const inside = join(out, 'Content', 'A.uasset');
+    writeFile(inside, 'a');
+    const exact = (to: string) => {
+      const now = statSync(to);
+      return { from: 'unused', to, size: now.size, mtimeMs: now.mtimeMs };
+    };
+    const forge = (
+      files: unknown[],
+      folders: string[] = [],
+      projectFile = join(out, 'Game.uproject'),
+    ) => {
+      const path = join(out, `receipt-${Math.random().toString(16).slice(2)}.json`);
+      writeFileSync(
+        path,
+        JSON.stringify({
+          tool: 'omnidex-import-pack',
+          state: 'complete',
+          started: new Date().toISOString(),
+          plan: { project: { file: projectFile } },
+          files,
+          folders,
+        }),
+      );
+      return path;
+    };
+    // A file elsewhere, the project file itself, a climb out of Content, a folder
+    // elsewhere, and a project that does not exist: each stops the undo whole.
+    for (const receipt of [
+      forge([exact(inside), exact(victim)]),
+      forge([exact(join(out, 'Game.uproject'))]),
+      forge([{ ...exact(victim), to: join(out, 'Content', '..', '..', 'victim.txt') }]),
+      forge([exact(inside)], [dir]),
+      forge([exact(inside)], [], join(out, 'Missing.uproject')),
+      forge([{ to: inside }]),
+    ]) {
+      expect(() => undo(receipt)).toThrow();
+    }
+    // A folder under Content that is a link to somewhere else is not in the project.
+    const outside = join(dir, 'outside');
+    writeFile(join(outside, 'B.uasset'), 'b');
+    symlinkSync(outside, join(out, 'Content', 'Linked'), 'junction');
+    const linked = join(out, 'Content', 'Linked', 'B.uasset');
+    expect(() => undo(forge([exact(linked)]))).toThrow('outside');
+    expect(readFileSync(victim, 'utf8')).toBe('not yours');
+    expect(existsSync(inside)).toBe(true);
+    expect(existsSync(join(outside, 'B.uasset'))).toBe(true);
+  });
+
+  it('refuses to copy through a folder that links out of the project', () => {
+    const target = project('Linked');
+    const elsewhere = join(dir, 'elsewhere');
+    mkdirSync(elsewhere, { recursive: true });
+    mkdirSync(join(dirname(target), 'Content'), { recursive: true });
+    symlinkSync(elsewhere, join(dirname(target), 'Content', 'SwordPack'), 'junction');
+    const { json } = run('--id', String(swords), '--project', target);
+    expect(json.applicable).toBe(false);
+    const refused = apply(
+      target,
+      json.digest,
+      '--accept',
+      'ownership-not-recorded,destination-exists',
+    );
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain('not inside the project');
+    expect(tree(elsewhere)).toEqual([]);
   });
 
   it('treats an editor with this project, or with no project named, as open', () => {

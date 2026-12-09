@@ -15,7 +15,11 @@ export interface Receipt {
   [key: string]: unknown;
 }
 
-export function planDigest(plan: Record<string, unknown>, scope: string): string;
+export function planDigest(
+  plan: Record<string, unknown>,
+  scope: string,
+  totals: { files: number; bytes: number; skipped: number } | null,
+): string;
 export function editorBlocking(lines: string[], projectFile: string): string | null;
 export function copyAll(
   copies: PlannedCopy[],

@@ -24,6 +24,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmdirSync,
   statfsSync,
@@ -52,8 +53,11 @@ class Refusal extends Error {
   }
 }
 
-/** What a reader must have seen to apply the plan: any change gives another digest. */
-export function planDigest(plan, scope) {
+/**
+ * What a reader must have seen to apply the plan: any change gives another digest.
+ * `totals` is what the copy would move (files, bytes, identical files skipped).
+ */
+export function planDigest(plan, scope, totals) {
   const seen = {
     id: plan.id,
     project: plan.project.file,
@@ -62,6 +66,7 @@ export function planDigest(plan, scope) {
     operations: plan.operations,
     conflicts: plan.conflicts,
     missing: plan.missing,
+    totals,
   };
   return createHash('sha256').update(JSON.stringify(seen)).digest('hex').slice(0, 16);
 }
@@ -130,18 +135,45 @@ function requireEditorClosed(projectFile, assured) {
 
 const sameFile = (a, b) => a.size === b.size && Math.abs(a.mtimeMs - b.mtimeMs) <= SAME_TIME_MS;
 
+/**
+ * Where a path really is, following any link or junction among the folders that already
+ * exist above it. A folder inside the project can be a junction to somewhere else.
+ */
+function realPlace(path) {
+  let at = resolve(path);
+  const below = [];
+  while (!existsSync(at)) {
+    const up = dirname(at);
+    if (up === at) break;
+    below.unshift(basename(at));
+    at = up;
+  }
+  // A scan location on a drive that is not attached has no real place to resolve.
+  if (!existsSync(at)) return resolve(path);
+  return join(realpathSync.native(at), ...below);
+}
+
+/** Refuse a destination that is, or resolves to, a place outside the project or in the library. */
+function requireInsideProject(path, projectDir, locations) {
+  const real = realPlace(path);
+  if (!isWithin(path, projectDir) || !isWithin(real, realPlace(projectDir))) {
+    throw new Refusal(`${path} is not inside the project ${projectDir} (it resolves to ${real}).`);
+  }
+  if (locations.some((root) => isWithin(path, root) || isWithin(real, realPlace(root)))) {
+    throw new Refusal(`${path} is inside the library. The library is never written to.`);
+  }
+}
+
 /** Every file the plan's operations would write, checked against what is there now. */
 function listCopies(plan, locations) {
   const copies = [];
   let skipped = 0;
   const projectDir = dirname(plan.project.file);
   for (const op of plan.operations) {
-    if (locations.some((root) => isWithin(op.to, root))) {
-      throw new Refusal(`${op.to} is inside the library. The library is never written to.`);
+    if (resolve(op.to) === resolve(projectDir)) {
+      throw new Refusal(`${op.to} is the project folder itself.`);
     }
-    if (!isWithin(op.to, projectDir) || resolve(op.to) === resolve(projectDir)) {
-      throw new Refusal(`${op.to} is not inside the project ${projectDir}.`);
-    }
+    requireInsideProject(op.to, projectDir, locations);
     const found = walk(op.from, { maxFiles: MAX_FILES });
     if (!found.exists) throw new Refusal(`Not on disk any more: ${op.from}`);
     if (found.truncated || found.files.length !== op.files) {
@@ -152,6 +184,7 @@ function listCopies(plan, locations) {
     for (const from of found.files) {
       const to = found.isFile ? op.to : join(op.to, relative(op.from, from));
       if (!isWithin(to, op.to)) throw new Refusal(`${to} falls outside ${op.to}.`);
+      requireInsideProject(dirname(to), projectDir, locations);
       const source = statSync(from);
       if (existsSync(to)) {
         if (!sameFile(source, statSync(to))) {
@@ -163,7 +196,8 @@ function listCopies(plan, locations) {
       copies.push({ from, to, size: source.size, mtimeMs: source.mtimeMs });
     }
   }
-  return { copies, skipped };
+  const bytes = copies.reduce((sum, copy) => sum + copy.size, 0);
+  return { copies, skipped, bytes };
 }
 
 function requireSpace(target, bytes, reserveGb) {
@@ -208,15 +242,18 @@ function saveReceipt(path, receipt) {
 }
 
 export async function copyAll(copies, receiptPath, receipt, limitBytes) {
+  // The folders the copy has to make, parents first, worked out before the first write:
+  // the receipt goes down first, so a run that dies can still be undone from it.
   const madeFolders = [];
-  const written = [];
-  const ensureFolder = (folder) => {
-    if (existsSync(folder)) return;
-    ensureFolder(dirname(folder));
-    mkdirSync(folder);
+  const noted = new Set();
+  const note = (folder) => {
+    if (noted.has(folder) || existsSync(folder)) return;
+    note(dirname(folder));
+    noted.add(folder);
     madeFolders.push(folder);
   };
-  // The receipt goes down first, so a run that dies can still be undone from it.
+  for (const copy of copies) note(dirname(copy.to));
+  const written = [];
   receipt.folders = madeFolders;
   saveReceipt(receiptPath, receipt);
   try {
@@ -224,7 +261,7 @@ export async function copyAll(copies, receiptPath, receipt, limitBytes) {
       if (process.memoryUsage.rss() > limitBytes) {
         throw new Error(`memory passed ${Math.round(limitBytes / 2 ** 20)} MB`);
       }
-      ensureFolder(dirname(copy.to));
+      mkdirSync(dirname(copy.to), { recursive: true });
       written.push(copy.to);
       // COPYFILE_EXCL: a file that appeared since the check is an error, never replaced.
       await copyFile(copy.from, copy.to, constants.COPYFILE_EXCL);
@@ -264,6 +301,33 @@ export function undo(receiptPath) {
   if (receipt.state === 'undone' || receipt.state === 'rolled-back') {
     return { removed: 0, kept: [], state: receipt.state };
   }
+  // A receipt is a file anyone can write, so it is not trusted to point anywhere: every
+  // path it names must lie in the Content or Plugins folder of a project that exists.
+  const projectFile = receipt.plan?.project?.file;
+  if (
+    typeof projectFile !== 'string' ||
+    !/\.uproject$/i.test(projectFile) ||
+    !existsSync(projectFile)
+  ) {
+    throw new Refusal(`${receiptPath} names no project that exists.`);
+  }
+  const projectDir = dirname(projectFile);
+  const roots = ['Content', 'Plugins'].map((folder) => join(projectDir, folder));
+  const ours = (path) =>
+    typeof path === 'string' &&
+    roots.some((root) => isWithin(path, root)) &&
+    isWithin(realPlace(path), realPlace(projectDir));
+  // A folder may be Content or Plugins itself, made by the run; a file never is.
+  const isRoot = (path) => roots.some((root) => resolve(path) === resolve(root));
+  const folders = Array.isArray(receipt.folders) ? receipt.folders : [];
+  const stray =
+    receipt.files.map((file) => file?.to).find((path) => !ours(path) || isRoot(path)) ??
+    folders.find((path) => !ours(path));
+  if (stray !== undefined || receipt.files.some((f) => !(f.size >= 0) || !(f.mtimeMs >= 0))) {
+    throw new Refusal(
+      `${receiptPath} names a path outside ${projectDir}'s Content and Plugins folders${stray ? ` (${stray})` : ''}. Nothing was removed.`,
+    );
+  }
   const started = Date.parse(receipt.started);
   const removable = [];
   const kept = [];
@@ -278,7 +342,7 @@ export function undo(receiptPath) {
     if (intact || partial) removable.push(file.to);
     else kept.push(file.to);
   }
-  const left = removeWritten(removable, receipt.folders ?? []);
+  const left = removeWritten(removable, folders);
   receipt.state = 'undone';
   receipt.undone = new Date().toISOString();
   receipt.keptOnUndo = [...kept, ...left];
@@ -345,25 +409,50 @@ async function main(argv) {
   }
   if (reply.isError) throw new Refusal(reply.text);
   const plan = reply.structured;
-  const digest = planDigest(plan, values.scope);
   const warnings = plan.conflicts.filter((c) => c.severity === 'warning');
+  // What the copy would move is part of what is read and agreed to. A blocked plan, or
+  // one whose files cannot be listed safely, has nothing to list.
+  let listing = null;
+  let unlistable = null;
+  if (plan.status !== 'blocked') {
+    try {
+      listing = listCopies(plan, locations);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      unlistable = error.message;
+    }
+  }
+  const totals = listing && {
+    files: listing.copies.length,
+    bytes: listing.bytes,
+    skipped: listing.skipped,
+  };
+  const digest = planDigest(plan, values.scope, totals);
 
   if (!values.apply) {
+    const applicable = plan.status !== 'blocked' && listing && plan.operations.length > 0;
     say(
       [
         reply.text,
         '',
+        ...(totals
+          ? [
+              `Would copy ${totals.files} file(s), ${(totals.bytes / 2 ** 20).toFixed(1)} MB; ${totals.skipped} identical file(s) are already there.`,
+            ]
+          : []),
+        ...(unlistable ? [`Cannot be applied: ${unlistable}`] : []),
         `Plan digest: ${digest}`,
-        plan.status === 'blocked'
-          ? 'This plan is blocked and cannot be applied.'
-          : `To apply: --apply --plan ${digest}${warnings.length ? ` --accept ${[...new Set(warnings.map((w) => w.code))].join(',')}` : ''}`,
+        applicable
+          ? `To apply: --apply --plan ${digest}${warnings.length ? ` --accept ${[...new Set(warnings.map((w) => w.code))].join(',')}` : ''}`
+          : 'This plan cannot be applied.',
       ].join('\n'),
-      { applied: false, digest, plan },
+      { applied: false, applicable: Boolean(applicable), digest, totals, plan },
     );
     return;
   }
 
   if (plan.status === 'blocked') throw new Refusal(`The plan is blocked:\n${reply.text}`);
+  if (unlistable) throw new Refusal(unlistable);
   if (values.plan !== digest) {
     throw new Refusal(
       `The plan is not the one named by --plan (now ${digest}). Read it again without --apply.`,
@@ -383,8 +472,7 @@ async function main(argv) {
   }
   if (plan.operations.length === 0) throw new Refusal('The plan has nothing to copy.');
 
-  const { copies, skipped } = listCopies(plan, locations);
-  const bytes = copies.reduce((sum, copy) => sum + copy.size, 0);
+  const { copies, skipped, bytes } = listing;
   const editor = requireEditorClosed(plan.project.file, values['editor-is-closed']);
   const projectDir = dirname(plan.project.file);
   requireSpace(projectDir, bytes, reserveGb);
@@ -400,6 +488,9 @@ async function main(argv) {
       ),
   );
   if (existsSync(receiptPath)) throw new Refusal(`A receipt already exists at ${receiptPath}.`);
+  if (locations.some((root) => isWithin(realPlace(receiptPath), realPlace(root)))) {
+    throw new Refusal(`${receiptPath} is inside the library. The library is never written to.`);
+  }
   const receipt = {
     tool: 'omnidex-import-pack',
     version: VERSION,
