@@ -106,7 +106,7 @@ A course section is a narrative. An intro lesson states the goal, the middle les
 
 ```
 Complete VFX Niagara in Unreal Engine 5 — 16 - Fire Slash  (11 lessons, 1.3 h)
-DIR: D:\Courses\... - Fire Slash
+DIR: D:\Courses\...\16 - Fire Slash
 
    1. 001 Intro to fire slash                     0m  sub_id=321225  [FIRST — goal]
    ...
