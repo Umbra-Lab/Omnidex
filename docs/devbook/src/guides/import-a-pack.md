@@ -1,0 +1,77 @@
+# Import a pack into a project
+
+`scripts/import-pack/import-pack.mjs` carries out the plan that the Oracle's `plan_import` makes: it copies an owned pack into an Unreal project and leaves a receipt that can undo the copy. It never overwrites a file and never writes into the library.
+
+## Before you start
+
+- Find the asset id with the Oracle's `search_assets` ([The oracle MCP server](../subsystems/oracle-mcp.md)).
+- Close the Unreal editor if it has the target project open.
+- The script reads the same settings as the Oracle: `ORACLE_DB`, `ORACLE_EXCLUDE` and `ORACLE_ENGINE_ROOT`.
+
+## 1. Read the plan
+
+```bash
+node scripts/import-pack/import-pack.mjs --id 1234 --project D:/Games/Mine/Mine.uproject
+```
+
+This prints the plan, changes nothing, and ends with two lines:
+
+```
+Plan digest: 3f9c2a7be01d4c55
+To apply: --apply --plan 3f9c2a7be01d4c55 --accept ownership-not-recorded
+```
+
+Read every warning. Add `--scope pack` to plan the whole pack when the asset is indexed at a subfolder of it.
+
+## 2. Apply it
+
+```bash
+node scripts/import-pack/import-pack.mjs --id 1234 --project D:/Games/Mine/Mine.uproject \
+  --apply --plan 3f9c2a7be01d4c55 --accept ownership-not-recorded
+```
+
+The script plans again and copies only if all of these hold:
+
+| Check | Why |
+|---|---|
+| The plan is not `blocked` | A blocked plan would overwrite, load in the wrong engine or land in the wrong place |
+| `--plan` names the plan's digest | What is copied is what you read. Any change to the pack or the project gives another digest |
+| `--accept` names every warning code in the plan | Each warning is a decision, such as shipping a pack with no ownership record |
+| No destination file differs from the pack's | Identical files are skipped; a different one stops the run before anything is copied |
+| No Unreal editor has the project open | The editor holds assets in memory and would not see the new files cleanly |
+| The copy leaves `--reserve-gb` free (default 5) | A full disk mid-copy is the worst time to find out |
+
+## 3. Finish in the editor
+
+The script prints what is left: fix up redirectors, resave for the project's engine version, and read the output log. It does not start the editor.
+
+## Undo an import
+
+```bash
+node scripts/import-pack/import-pack.mjs --undo "D:/Games/Mine/Saved/OmnidexImports/2026-12-08T21-40-00-000Z-asset-1234.json"
+```
+
+Undo removes each file the run copied, if it is still as copied, then the folders the run made. A file you changed since stays and is listed. The receipt records what happened either way.
+
+## If a run fails
+
+A copy that fails partway is rolled back: the files it wrote are removed and the receipt says `rolled-back`. If the process itself is killed, the receipt still says `started`, and `--undo` on it removes what was written, partial files included.
+
+## Options
+
+| Option | Default | Sets |
+|---|---|---|
+| `--scope` | `indexed` | `indexed` or `pack`, as for `plan_import` |
+| `--receipt` | `Saved/OmnidexImports/<time>-asset-<id>.json` in the project | Where the receipt goes |
+| `--reserve-gb` | `5` | Free space to keep on the project's disk |
+| `--limit-mb` | `1024` | Memory ceiling; passing it rolls the run back |
+| `--editor-is-closed` | off | Skips the editor check, for a machine where running programs cannot be listed |
+| `--json` | off | One JSON object on stdout in place of text |
+
+Exit code 0 means done, 2 means refused before any write, and 1 means a copy failed and was rolled back.
+
+## Test it
+
+```bash
+pnpm exec vitest run electron/main/scanner/__tests__/import-pack.test.ts
+```

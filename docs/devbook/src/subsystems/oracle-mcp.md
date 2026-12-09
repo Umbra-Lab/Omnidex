@@ -45,7 +45,7 @@ From that, a plan states:
 - **What is not there.** `/Game` references found in neither the pack nor the project, plugin mounts found in neither the project nor the engine, and files that are not readable packages (an unfetched or damaged download).
 - **Which route to take.** A content folder is copied, a project is migrated in its own engine version, a plugin goes into `Plugins/`, and a folder of FBX or glTF files is imported with Interchange.
 
-A `blocked` plan carries no steps. The tool never copies anything: the caller runs the steps. Paths in the steps are literal text, so the caller quotes them for its own shell.
+A `blocked` plan carries no steps. The tool never copies anything: the caller runs the steps, or hands the copy to `scripts/import-pack/import-pack.mjs` ([Import a pack into a project](../guides/import-a-pack.md)). Paths in the steps are literal text, so the caller quotes them for its own shell.
 
 ```admonish warning title="Limits of a plan"
 Only the first 256 KB of a package is read, and reading stops after 30 seconds: `checked.complete` says whether every file was read. A reference stored outside the name strings is not seen. Unreal stores a name ending in `_<number>` as the text before it plus the number, so a reference to `Camera` is taken as met by `Camera_12`; a missing numbered file beside a present one goes unreported. A listing's engine range does not prove that newer files exist, so `update` says `possible`, not `available`.

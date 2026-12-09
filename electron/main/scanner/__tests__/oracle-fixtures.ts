@@ -1,4 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 
 // biome-ignore lint/suspicious/noExplicitAny: JSON-RPC replies are read field by field.
@@ -36,4 +38,37 @@ export function startOracle(env: Record<string, string>) {
     await exited;
   };
   return { rpc, call, stop };
+}
+
+/** A `.uasset` with the two things the Oracle reads: saved engine and name strings. */
+export function writePackage(file: string, engine: string, names: string[]) {
+  const [major, minor] = engine.split('.').map(Number);
+  const fstring = (value: string) => {
+    const wide = [...value].some((c) => c.charCodeAt(0) > 127);
+    const body = Buffer.from(`${value}\0`, wide ? 'utf16le' : 'latin1');
+    const length = Buffer.alloc(4);
+    length.writeInt32LE(wide ? -(value.length + 1) : value.length + 1);
+    return Buffer.concat([length, body]);
+  };
+  const head = Buffer.alloc(40);
+  head.writeUInt32LE(0x9e2a83c1, 0);
+  head.writeInt32LE(-8, 4);
+  const version = Buffer.alloc(10);
+  version.writeUInt16LE(major, 0);
+  version.writeUInt16LE(minor, 2);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    Buffer.concat([
+      head,
+      version,
+      fstring(`++UE${major}+Release-${engine}`),
+      ...names.map((n) => Buffer.concat([fstring(n), Buffer.alloc(4)])),
+    ]),
+  );
+}
+
+export function writeFile(file: string, content = 'x') {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content);
 }

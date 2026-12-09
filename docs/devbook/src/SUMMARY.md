@@ -22,6 +22,7 @@
 - [Give agents a Unity project](guides/give-agents-a-unity-project.md)
 - [Mirror vendor docs for agents](guides/mirror-vendor-docs.md)
 - [Make thumbnail derivatives](guides/make-thumbnail-derivatives.md)
+- [Import a pack into a project](guides/import-a-pack.md)
 - [Sync Are.na references into Obsidian](guides/sync-arena-references.md)
 - [Package a release](guides/package-a-release.md)
 

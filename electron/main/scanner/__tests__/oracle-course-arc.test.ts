@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Database } from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../../db/migrator';
-import { startOracle } from './oracle-stdio';
+import { startOracle } from './oracle-fixtures';
 
 // get_course_arc over stdio, against the real migrated schema.
 

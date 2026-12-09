@@ -6,7 +6,6 @@ import {
   rmSync,
   statSync,
   utimesSync,
-  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -14,43 +13,10 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Database } from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../../db/migrator';
-import { type Json, startOracle } from './oracle-stdio';
+import { type Json, startOracle, writeFile, writePackage } from './oracle-fixtures';
 
 // The Oracle MCP server's asset tools and protocol, driven over stdio against the real
 // migrated schema, with throwaway packs and projects on disk.
-
-/** A `.uasset` with the two things the Oracle reads: saved engine and name strings. */
-function writePackage(file: string, engine: string, names: string[]) {
-  const [major, minor] = engine.split('.').map(Number);
-  const fstring = (value: string) => {
-    const wide = [...value].some((c) => c.charCodeAt(0) > 127);
-    const body = Buffer.from(`${value}\0`, wide ? 'utf16le' : 'latin1');
-    const length = Buffer.alloc(4);
-    length.writeInt32LE(wide ? -(value.length + 1) : value.length + 1);
-    return Buffer.concat([length, body]);
-  };
-  const head = Buffer.alloc(40);
-  head.writeUInt32LE(0x9e2a83c1, 0);
-  head.writeInt32LE(-8, 4);
-  const version = Buffer.alloc(10);
-  version.writeUInt16LE(major, 0);
-  version.writeUInt16LE(minor, 2);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(
-    file,
-    Buffer.concat([
-      head,
-      version,
-      fstring(`++UE${major}+Release-${engine}`),
-      ...names.map((n) => Buffer.concat([fstring(n), Buffer.alloc(4)])),
-    ]),
-  );
-}
-
-function writeFile(file: string, content = 'x') {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content);
-}
 
 function tree(root: string): string[] {
   return readdirSync(root, { recursive: true }).map(String).sort();
