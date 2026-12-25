@@ -14,20 +14,16 @@ describe.skipIf(!enabled)('streamClaudeCode (live)', () => {
     expect(await claudeCodeAvailable()).toBe(true);
   });
 
-  it(
-    'streams an answer and reports a session id',
-    { timeout: 120_000 },
-    async () => {
-      const deltas: string[] = [];
-      const result = await streamClaudeCode(
-        'Reply with exactly the word PONG and nothing else.',
-        null,
-        (t) => deltas.push(t),
-        new AbortController().signal,
-      );
-      expect(result.text).toContain('PONG');
-      expect(deltas.join('')).toContain('PONG');
-      expect(result.sessionId).toBeTruthy();
-    },
-  );
+  it('streams an answer and reports a session id', { timeout: 120_000 }, async () => {
+    const deltas: string[] = [];
+    const result = await streamClaudeCode(
+      'Reply with exactly the word PONG and nothing else.',
+      null,
+      (t) => deltas.push(t),
+      new AbortController().signal,
+    );
+    expect(result.text).toContain('PONG');
+    expect(deltas.join('')).toContain('PONG');
+    expect(result.sessionId).toBeTruthy();
+  });
 });
