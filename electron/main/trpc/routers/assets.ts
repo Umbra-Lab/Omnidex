@@ -6,7 +6,6 @@ import {
   addTagsSchema,
   idSchema,
   idsSchema,
-  learnFilterSchema,
   listAssetsInputSchema,
   searchAssetsInputSchema,
   setTagsSchema,
@@ -108,12 +107,6 @@ export const assetsRouter = router({
   addTags: publicProcedure.input(addTagsSchema).mutation(({ input }) => {
     return tagsRepo.addAssetTags(openDatabase(), input.ids, input.tags);
   }),
-
-  learnList: publicProcedure
-    .input(learnFilterSchema)
-    .query(({ input }) => assetsRepo.listLearnAssets(openDatabase(), input ?? {})),
-
-  learnCounts: publicProcedure.query(() => assetsRepo.learnCounts(openDatabase())),
 
   stats: publicProcedure.query(() => assetsRepo.getAssetStats(openDatabase())),
 

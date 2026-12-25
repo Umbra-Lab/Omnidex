@@ -94,13 +94,6 @@ const dialogBridge = {
     ipcRenderer.invoke('omnidex:dialog:open-folder', args ?? {}),
   openFile: (args?: OpenFileArgs): Promise<string | string[] | null> =>
     ipcRenderer.invoke('omnidex:dialog:open-file', args ?? {}),
-  save: (args?: {
-    title?: string;
-    defaultPath?: string;
-    filters?: { name: string; extensions: string[] }[];
-  }): Promise<string | null> => ipcRenderer.invoke('omnidex:dialog:save', args ?? {}),
-  writeText: (path: string, contents: string): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('omnidex:fs:write-text', { path, contents }),
 };
 
 const credsBridge = {
