@@ -83,6 +83,9 @@ The largest surface. Browsing, filtering, faceting, and curation.
 |---|---|---|
 | `enrich` | mutation | Sync the FAB library. Returns `reauthRequired` + `redirectUrl` when there is no usable Epic login |
 | `connect` | mutation | Exchange a pasted Epic authorization code (or the whole page Epic shows) and save the login |
+| `librarySummary` | query | Fab account listings counted as on this PC, maybe, and Fab only, with the last sync time |
+| `library` | query | The stored Fab account library with its match to a scanned pack; filter by `status`, `search`, page with `limit`/`offset` |
+| `importLibraryFile` | mutation | Import a Fab library list exported from the Unreal editor's Fab plugin; returns `{ ok: false, message }` on a bad file |
 | `startWatch`, `stopWatch`, `isWatching` | mutation / query | Live VaultCache watching |
 | `defaultVaultPath` | query | Resolved default path |
 

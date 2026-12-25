@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { openDatabase } from '../../db';
+import { fabLibrarySummary, listFabLibrary } from '../../db/repos/fab-library';
 import { enrichFab, exchangeEpicAuthCode, parseAuthorizationCode } from '../../fab/enrich';
+import { importFabLibraryFile } from '../../fab/library';
 import { defaultVaultPath, isWatching, start, stop } from '../../fab/watcher';
 import { publicProcedure, router } from '../init';
 
@@ -68,6 +71,37 @@ export const fabRouter = router({
         };
       }
       return exchangeEpicAuthCode(code);
+    }),
+
+  /** Counts for the Fab account library: on this PC, maybe, Fab only. */
+  librarySummary: publicProcedure.query(() => fabLibrarySummary(openDatabase())),
+
+  /** The Fab account library beside the scanned packs, filtered and paged. */
+  library: publicProcedure
+    .input(
+      z.object({
+        status: z.enum(['local', 'maybe', 'fab-only']).nullable().optional(),
+        search: z.string().max(200).nullable().optional(),
+        limit: z.number().int().min(1).max(1000).optional(),
+        offset: z.number().int().min(0).optional(),
+      }),
+    )
+    .query(({ input }) => listFabLibrary(openDatabase(), input)),
+
+  /**
+   * Import a Fab library list exported from the Unreal editor's Fab plugin
+   * (`SearchFabMyLibrary` pages saved as one JSON array). For people whose
+   * Omnidex Epic sign-in is not set up. Errors come back in the result
+   * because electron-trpc drops custom error data.
+   */
+  importLibraryFile: publicProcedure
+    .input(z.object({ path: z.string().min(1).max(4096) }))
+    .mutation(async ({ input }) => {
+      try {
+        return { ok: true as const, ...(await importFabLibraryFile(openDatabase(), input.path)) };
+      } catch (e) {
+        return { ok: false as const, message: (e as Error).message };
+      }
     }),
 
   /** Start watching the FAB vault (defaults to `defaultVaultPath()`). */
