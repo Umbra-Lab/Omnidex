@@ -141,6 +141,8 @@ export function initLogger(): string | null {
 
   initialized = true;
   // First line of the session: a marker the user (and we) can grep for.
-  writeLine(composeLine('info', [`[omnidex] log started — ${app.getVersion()} (pid ${process.pid})`]));
+  writeLine(
+    composeLine('info', [`[omnidex] log started — ${app.getVersion()} (pid ${process.pid})`]),
+  );
   return logFilePath;
 }

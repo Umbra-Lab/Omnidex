@@ -143,6 +143,9 @@ work that reached `main` through direct merges with no pull request, the commit.
   A sidecar whose size and timestamps are unchanged since it was last
   indexed is skipped, so re-scanning a large course library does far less disk
   and database work. The first scan after updating indexes every sidecar once.
+- "Scan all" skips a folder you remove or switch off during the sweep, including
+  the one scanning at that moment. A removed folder used to be reported as
+  failed, and a switched-off one was scanned anyway.
 - The Learn course list narrows with the window (280 to 420px), so at 1024px
   the lesson pane is no longer squeezed beside a fixed 420px list. (#44)
 - The course play card offers the next unfinished lesson ("Up next") after you

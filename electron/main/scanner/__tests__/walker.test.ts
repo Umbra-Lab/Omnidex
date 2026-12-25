@@ -89,8 +89,7 @@ describe('walkRoot truncation reporting', () => {
     expect(pack?.fileSize).toBe(MAX_FILES_PER_PACK * FILE_BYTES);
     expect(pack?.fileSize).toBeLessThan(FILE_COUNT * FILE_BYTES);
     expect(pack?.hasUassetFiles).toBe(true);
-  }, // Writing 5,001 files is slow on Windows; well past the 5s default.
-  120_000);
+  }, 120_000); // Writing 5,001 files is slow on Windows; well past the 5s default.
 
   it('flags sizeIsPartial when a pack nests past MAX_DEPTH_PER_PACK', async () => {
     // Content/ makes DeepPack a pack; the walk starts at depth 0 there and
