@@ -47,7 +47,10 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 24.22.1
+          # A range, so setup-node takes the Node 24 already on the runner image.
+          # An exact patch is downloaded on every run once the image moves past it.
+          # The floor is `engines.node` in package.json.
+          node-version: '>=24.22.1 <25'
           cache: pnpm
 
       # `--ignore-scripts` skips the `electron-rebuild` postinstall: the unit
