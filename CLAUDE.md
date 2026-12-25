@@ -38,7 +38,7 @@ pnpm build && pnpm test:electron tests/electron-search.spec.ts       # one Playw
 node scripts/oracle-mcp/server.test.mjs [path-to-omnidex.db]         # oracle MCP self-check
 ```
 
-- Vitest (`vitest.config.ts`): jsdom, discovers only `renderer-react/src`, `shared`, `electron` (`*.test|spec`); `tests/` is Playwright's. `electron` is aliased to `electron/test-stubs/electron.ts`, so no Electron binary is needed.
+- Vitest (`vitest.config.ts`): two projects, `renderer` (jsdom, `renderer-react/src`) and `node` (no DOM, `shared` and `electron`); only `*.test|spec` in those three roots are discovered; `tests/` is Playwright's. `electron` is aliased to `electron/test-stubs/electron.ts`, so no Electron binary is needed.
 - DB tests use Node's built-in `node:sqlite` with fixtures in `electron/main/db/repos/__tests__/fixtures/`, not `better-sqlite3` (Electron ABI). CI sets `NODE_OPTIONS=--experimental-sqlite` on the test step only.
 - Opt-in suites that skip by default: `OMNIDEX_TEST_UASSET=1` (real addon), `OMNIDEX_TEST_CLAUDE_CODE=1` (Ask provider), `POOL_LIVE_LIST=<json>` (`scanner/__tests__/pool-live.local.test.ts`).
 - Playwright (`playwright.config.ts`) launches `out/main/index.mjs` per spec against the real userData library, `workers: 1`. Parallel launches die because every launch shares one userData dir.
