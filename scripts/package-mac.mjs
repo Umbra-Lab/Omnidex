@@ -22,13 +22,7 @@
 //      (`rustup target add x86_64-apple-darwin`) and pass --universal.
 
 import { execSync } from 'node:child_process';
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  realpathSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -79,8 +73,7 @@ if (!existsSync(dest)) mkdirSync(dest, { recursive: true });
 // On this repo dest is a symlink back to src (same realpath), so the copy is a
 // no-op; skip it to avoid copying files onto themselves. The loop still does
 // real work if a future install layout makes dest a separate directory.
-const destIsSrc =
-  existsSync(dest) && realpathSync(dest) === realpathSync(src);
+const destIsSrc = existsSync(dest) && realpathSync(dest) === realpathSync(src);
 if (destIsSrc) {
   console.log(
     '  node_modules/@omnidex/uasset is a symlink to native/uasset — addon already in place, sync skipped.',

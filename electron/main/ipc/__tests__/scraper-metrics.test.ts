@@ -62,9 +62,11 @@ afterEach(() => {
 
 describe('get_scraper_metrics query against the real scraper_metrics schema', () => {
   it('the real migration table has no duration_ms / success columns (the original bug)', () => {
-    const cols = (db.prepare('PRAGMA table_info(scraper_metrics)').all() as Array<{
-      name: string;
-    }>).map((c) => c.name);
+    const cols = (
+      db.prepare('PRAGMA table_info(scraper_metrics)').all() as Array<{
+        name: string;
+      }>
+    ).map((c) => c.name);
     expect(cols).toEqual(
       expect.arrayContaining(['id', 'timestamp', 'metric_type', 'value', 'metadata', 'session_id']),
     );

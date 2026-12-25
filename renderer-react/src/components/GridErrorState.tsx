@@ -38,9 +38,7 @@ export function GridErrorState({
         <AlertTriangle size={18} />
       </div>
       <div className="cap-14 font-medium text-surface-200">{title}</div>
-      {message ? (
-        <div className="max-w-sm font-mono cap-11 text-surface-500">{message}</div>
-      ) : null}
+      {message ? <div className="max-w-sm font-mono cap-11 text-surface-500">{message}</div> : null}
       {onRetry ? (
         <Button variant="secondary" size="sm" onClick={onRetry}>
           <RotateCw size={12} />
