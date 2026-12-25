@@ -139,6 +139,9 @@ work that reached `main` through direct merges with no pull request, the commit.
 
 ### Fixed
 
+- Files in a folder you remove or switch off stop loading at once. The app's
+  local-file allowlist only ever grew while it ran, so thumbnails and videos
+  from that folder stayed readable until a restart.
 - A re-scan no longer re-reads and re-indexes every subtitle in the library.
   A sidecar whose size and timestamps are unchanged since it was last
   indexed is skipped, so re-scanning a large course library does far less disk

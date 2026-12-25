@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { openDatabase } from '../../db';
 import { scanLocationsRepo } from '../../db/repos';
+import { scanLocationsChanged } from '../../scan-location-events';
 import { stopLocation } from '../../scanner/pipeline';
 import { publicProcedure, router } from '../init';
 import { idSchema, scanLocationInputSchema, scanLocationUpdateSchema } from '../schemas';
@@ -31,13 +32,16 @@ export const scanLocationsRouter = router({
 
   create: publicProcedure.input(scanLocationInputSchema).mutation(({ input }) => {
     assertFolderFree(input.path);
-    return scanLocationsRepo.createScanLocation(openDatabase(), input);
+    const id = scanLocationsRepo.createScanLocation(openDatabase(), input);
+    scanLocationsChanged();
+    return id;
   }),
 
   setActive: publicProcedure
     .input(z.object({ id: idSchema, is_active: z.boolean() }))
     .mutation(({ input }) => {
       scanLocationsRepo.updateScanLocationActive(openDatabase(), input.id, input.is_active);
+      scanLocationsChanged();
       return true;
     }),
 
@@ -67,6 +71,7 @@ export const scanLocationsRouter = router({
       assertFolderFree(fields.path, id);
     }
     scanLocationsRepo.updateScanLocationFull(openDatabase(), id, fields);
+    scanLocationsChanged();
     return true;
   }),
 
@@ -80,6 +85,7 @@ export const scanLocationsRouter = router({
     // Stop this location's scan and thumbnail extraction first; see stopLocation.
     stopLocation(input);
     scanLocationsRepo.deleteScanLocation(openDatabase(), input);
+    scanLocationsChanged();
     return true;
   }),
 });
