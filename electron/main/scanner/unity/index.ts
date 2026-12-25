@@ -3,8 +3,8 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, sep } from 'node:path';
 import type { Database } from 'better-sqlite3';
 import { pruneAssetsNotIn } from '../../db/repos/assets';
-import { buildSearchText } from '../search-text';
 import { dccFormatOf, isTextureMapName } from '../dcc-discovery';
+import { buildSearchText } from '../search-text';
 import { type AssetStoreInfo, readAssetStoreInfo } from './asset-store';
 import { foldDccRowsIntoUnity, unityClaims } from './ownership';
 import {

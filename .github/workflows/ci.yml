@@ -62,6 +62,12 @@ jobs:
       - name: Lint (Biome)
         run: pnpm lint
 
+      # Formatting and import order. `pnpm lint` checks lint rules only, so
+      # unformatted files reached main and every later edit to one picked up
+      # unrelated reformatting from the pre-commit hook.
+      - name: Format (Biome)
+        run: pnpm format:check
+
       # Type-check only (`tsc --noEmit` across the main/preload/renderer
       # tsconfigs). Pure TypeScript — needs no native build, so it runs fine
       # after the `--ignore-scripts` install and stays cheap.
