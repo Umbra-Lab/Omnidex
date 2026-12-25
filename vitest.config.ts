@@ -22,14 +22,6 @@ export default defineConfig({
     },
   },
   test: {
-    // Three test homes: the React renderer, the shared type/util layer, and
-    // the Electron main process. Don't add a `**/src/**` exclude — it would
-    // swallow `renderer-react/src/**` and silently drop every renderer test.
-    include: [
-      'renderer-react/src/**/*.{test,spec}.?(c|m)[jt]s?(x)',
-      'shared/**/*.{test,spec}.?(c|m)[jt]s?(x)',
-      'electron/**/*.{test,spec}.?(c|m)[jt]s?(x)',
-    ],
     exclude: [
       '**/node_modules/**',
       '**/dist-installer*/**',
@@ -40,7 +32,35 @@ export default defineConfig({
       '**/playwright-report/**',
       '**/coverage/**',
     ],
-    environment: 'jsdom',
+    // Three test homes: the React renderer, the shared type/util layer, and
+    // the Electron main process. Don't add a `**/src/**` exclude — it would
+    // swallow `renderer-react/src/**` and silently drop every renderer test.
+    //
+    // Only the renderer needs a DOM. Vitest builds the environment once per
+    // file, so jsdom for the main-process tests cost more than running them.
+    // `include` lives in each project: `extends` merges arrays, so a root
+    // `include` would run every file in both.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: [
+            'shared/**/*.{test,spec}.?(c|m)[jt]s?(x)',
+            'electron/**/*.{test,spec}.?(c|m)[jt]s?(x)',
+          ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'renderer',
+          environment: 'jsdom',
+          include: ['renderer-react/src/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
+        },
+      },
+    ],
     globals: true,
     // A real React unit suite now exists — fail loudly if discovery breaks.
     passWithNoTests: false,
