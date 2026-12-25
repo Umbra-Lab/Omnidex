@@ -28,6 +28,16 @@ pnpm dev
 
 `pnpm dev` launches the app through `electron-vite dev`.
 
+## Use the library from an AI assistant
+
+The Oracle MCP server lets an MCP client search your courses and owned assets, describe a pack and plan its import into an Unreal project. It reads the library database and your files, and writes nothing.
+
+```bash
+claude mcp add omnidex-oracle -- node <repo>/scripts/oracle-mcp/server.mjs
+```
+
+Tools, settings and limits: [the Oracle MCP server](docs/devbook/src/subsystems/oracle-mcp.md).
+
 ## Common scripts
 
 | Script | What it does |
