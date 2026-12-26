@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   isLaunchableBundle,
@@ -143,10 +143,6 @@ describe('resolveWithin', () => {
         /outside the allowed roots/,
       );
     });
-  });
-
-  it('uses the platform separator in containment (sanity)', () => {
-    expect(sep.length).toBeGreaterThan(0);
   });
 });
 
