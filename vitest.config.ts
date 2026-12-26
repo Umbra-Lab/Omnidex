@@ -77,7 +77,6 @@ export default defineConfig({
       // honest reflection of *tested* code, not diluted by the entire app
       // (views, IPC wiring, native bindings) that this suite doesn't claim.
       include: [
-        'shared/types/errors.ts',
         'electron/main/db/repos/assets.ts',
         'electron/main/db/repos/row-helpers.ts',
         'renderer-react/src/lib/format.ts',

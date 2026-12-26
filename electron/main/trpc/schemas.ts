@@ -142,16 +142,6 @@ export const noteRequestSchema = z.object({
   reminders: z.array(z.string()).nullable().optional(),
 });
 
-export const learnFilterSchema = z
-  .object({
-    format: z.string().nullable(),
-    source: z.string().nullable(),
-    software: z.string().nullable(),
-    limit: z.number().int().positive().nullable(),
-    offset: z.number().int().nonnegative().nullable(),
-  })
-  .partial();
-
 // Library Health drill-down. `kind` must stay in lockstep with
 // `ScanDiagnosticKind` in `shared/types/db/scan-diagnostic.ts`.
 export const scanDiagnosticKindSchema = z.enum([
