@@ -13,7 +13,7 @@ import {
 
 /**
  * Coverage for the path-containment guard that backs the hardened raw IPC
- * handlers (`read_asset_doc_file`, `omnidex:fs:write-text`). The guard itself
+ * handlers (`read_asset_doc_file`). The guard itself
  * is electron-free precisely so it can be exercised here under plain Node —
  * the IPC modules can't be imported in Vitest (they pull in `electron` + the
  * native `better-sqlite3` binding). This pins the traversal/symlink-escape
@@ -122,8 +122,8 @@ describe('resolveWithin', () => {
     });
 
     it('allows a dialog-chosen Save path outside userData when that exact path is a root', () => {
-      // Mirrors `omnidex:fs:write-text`: the user picked `outside/export.txt`
-      // via the Save dialog, so it's passed as its own allowed root even though
+      // Mirrors a Save dialog: the user picked `outside/export.txt`,
+      // so it's passed as its own allowed root even though
       // it sits outside userData and does not exist yet. The root and target
       // must canonicalise into the same space (the macOS /var -> /private/var
       // regression this guards against).

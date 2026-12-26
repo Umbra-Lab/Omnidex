@@ -16,10 +16,8 @@ import {
   getAssetStats,
   getDatabaseStats,
   getUserRating,
-  learnCounts,
   listAssetCards,
   listAssets,
-  listLearnAssets,
   marketplaceSourceCounts,
   pruneAssetsNotIn,
   searchAssets,
@@ -697,81 +695,6 @@ describe('getAssetById + getDatabaseStats', () => {
     expect(stats.location_count).toBe(0);
     expect(stats.collection_count).toBe(0);
     expect(stats.tag_count).toBe(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Learn-tab queries (content_format IS NOT NULL).
-// ---------------------------------------------------------------------------
-
-describe('Learn-tab queries', () => {
-  beforeEach(() => {
-    seedAssets(db, [
-      {
-        name: 'Blueprint Basics',
-        content_format: 'video',
-        tutorial_source: 'youtube',
-        ecosystem: 'unreal_engine',
-        completion_status: 'completed',
-      },
-      {
-        name: 'Sculpting Guide',
-        content_format: 'pdf',
-        tutorial_source: 'gumroad',
-        ecosystem: 'blender',
-        completion_status: 'in_progress',
-      },
-      {
-        name: 'Lighting Deep Dive',
-        content_format: 'video',
-        tutorial_source: 'youtube',
-        ecosystem: 'blender',
-      },
-      { name: 'A Regular Pack' }, // not learn content → excluded everywhere
-    ]);
-  });
-
-  it('listLearnAssets returns only content with a content_format', () => {
-    expect(listLearnAssets(db)).toHaveLength(3);
-  });
-
-  it('listLearnAssets filters by format / source / software', () => {
-    expect(listLearnAssets(db, { format: 'video' })).toHaveLength(2);
-    expect(listLearnAssets(db, { source: 'gumroad' })).toHaveLength(1);
-    expect(listLearnAssets(db, { software: 'blender' })).toHaveLength(2);
-  });
-
-  it('listLearnAssets honors limit and offset', () => {
-    // 3 learn rows total; page through them.
-    expect(listLearnAssets(db, { limit: 2 })).toHaveLength(2);
-    expect(listLearnAssets(db, { limit: 2, offset: 2 })).toHaveLength(1);
-  });
-
-  it('listLearnAssets returns the whole library when no limit is passed', () => {
-    // Regression: a default LIMIT would silently truncate un-paginated callers
-    // (LearnView via the tRPC learn router) once a library exceeds the cap.
-    const extra = 150; // comfortably above DEFAULT_LIMIT (100)
-    seedAssets(
-      db,
-      Array.from({ length: extra }, (_, i) => ({
-        name: `extra-learn-${i}`,
-        content_format: 'video',
-      })),
-    );
-    // 3 pre-seeded learn rows + `extra` = the full set, with no cap applied.
-    expect(listLearnAssets(db)).toHaveLength(3 + extra);
-    expect(listLearnAssets(db, {})).toHaveLength(3 + extra);
-  });
-
-  it('learnCounts tallies totals, facets, and completion buckets', () => {
-    const counts = learnCounts(db);
-    expect(counts.total).toBe(3);
-    expect(counts.by_format).toEqual({ video: 2, pdf: 1 });
-    expect(counts.by_source).toEqual({ youtube: 2, gumroad: 1 });
-    expect(counts.by_software).toEqual({ unreal_engine: 1, blender: 2 });
-    expect(counts.completed).toBe(1);
-    expect(counts.in_progress).toBe(1);
-    expect(counts.not_started).toBe(1); // the video with no completion_status
   });
 });
 

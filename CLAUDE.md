@@ -15,6 +15,7 @@ pnpm build           # capsize CSS, then electron-vite build → out/ (main .mjs
 pnpm preview         # run the built app
 pnpm check           # tsc --noEmit over electron/tsconfig.main.json, tsconfig.preload.json, renderer-react/tsconfig.json (no Biome)
 pnpm lint            # biome lint ./electron ./renderer-react ./shared ./scripts
+pnpm format:check    # biome check, linter off: formatting + import order over the four dirs plus tests/ and root configs, no writes (CI runs it)
 pnpm format          # biome format --write, same four dirs
 pnpm lint:fix        # biome check --write, same four dirs (lint + format + import sort); lint:fix:unsafe adds --unsafe
 pnpm test:run        # vitest, once (pnpm test = watch; pnpm test:coverage = what CI runs)
@@ -59,7 +60,7 @@ Helpers: `pnpm inspect-db`, `pnpm audit:dbs`, `pnpm bench:search` (Electron-as-n
 ### Hooks and CI
 
 - `.husky/pre-commit` runs `pnpm biome check --write --staged --no-errors-on-unmatched`. Unfixable violations block the commit. Biome writes its fixes to the working tree without staging them, so run `pnpm lint:fix` before committing. `pnpm install` wires the hook: `prepare` runs `husky`, which sets `core.hooksPath` to `.husky/_`. `--ignore-scripts` skips it; run `pnpm exec husky` by hand.
-- `.github/workflows/ci.yml` (push and PR to `main`, one Ubuntu job): `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm lint`, `pnpm check`, `pnpm test:coverage`. It builds no installers by design.
+- `.github/workflows/ci.yml` (push and PR to `main`, one Ubuntu job): `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm lint`, `pnpm format:check`, `pnpm check`, `pnpm test:coverage`. It builds no installers by design.
 - Commits follow Conventional Commits (`feat(scope):`, `fix(scope):`, `docs(scope):`).
 
 ## Architecture
@@ -96,5 +97,5 @@ Installers are built by hand on the target OS. There is no release workflow.
 ## Docs and conventions
 
 - **Devbook:** `cd docs/devbook && mdbook serve --open` (needs `mdbook`, `mdbook-mermaid`, `mdbook-admonish`). Rules are in `docs/devbook/src/standards/documentation.md`: one Diátaxis mode per page, add exactly one line to `SUMMARY.md`, run `mdbook build` and read the `[WARN]` lines (dead links don't fail it), and curate rather than archive. Outside the devbook, `docs/` holds only `MACOS-BUILD.md` and a dated library-scale audit; planning and audit material stays out of the repo.
-- **Style:** Biome 2.3.12 — 2 spaces, single quotes, trailing commas, 100 columns; `noExplicitAny` warns, `useConst` is off. No ESLint or Prettier.
+- **Style:** Biome 2.6.4 — 2 spaces, single quotes, trailing commas, 100 columns; `noExplicitAny` warns, `useConst` is off. No ESLint or Prettier.
 - **Design system:** `DESIGN.md` is the spec, and `renderer-react/src/styles/global.css` must mirror it. OKLCH tokens, a single orange accent for primary actions, mono for every numeric value, exact counts (`2,799`, never `2.8K`), radius never above 6px, no shadows on content cards. Type sizes use the generated Capsize `cap-N` classes (`pnpm capsize`).

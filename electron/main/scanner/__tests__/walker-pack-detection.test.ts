@@ -162,10 +162,10 @@ describe('findPackFolders — multiple sibling packs + ignored dirs', () => {
   it('detects each top-level pack independently and skips ignored/dot dirs', async () => {
     const root = tree({
       'PackA/Content': ['ignored-marker.txt'], // hasContentDir → PackA
-      'PackB': ['Mesh.uasset'], // hasUassetHere → PackB
+      PackB: ['Mesh.uasset'], // hasUassetHere → PackB
       // Build/ and .git/ are in IGNORED_DIR_NAMES / dotfiles and must vanish,
       // even though Build contains a .uasset.
-      'Build': ['stale.uasset'],
+      Build: ['stale.uasset'],
       '.git': ['HEAD'],
     });
     const folders = await walkRoot(root);

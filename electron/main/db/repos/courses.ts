@@ -281,10 +281,23 @@ export function lastPlayed(
   );
 }
 
+/** The signature stored when a subtitle's cues were last indexed, or null. */
+export function transcriptSignature(db: Database, fileId: number): string | null {
+  const row = db
+    .prepare('SELECT transcript_signature FROM course_files WHERE id = ?')
+    .get(fileId) as { transcript_signature: string | null } | undefined;
+  return row?.transcript_signature ?? null;
+}
+
+/**
+ * Replace a subtitle's cues. `signature` (see `transcriptSignature`) is stored
+ * with them so a later scan can tell the sidecar has not changed.
+ */
 export function replaceTranscript(
   db: Database,
   fileId: number,
   cues: readonly { startMs: number; text: string }[],
+  signature: string | null = null,
 ): void {
   // transcript_fts is an external-content index over this table and is kept in
   // sync by triggers, so both statements below are ordinary indexed writes. The
@@ -294,6 +307,10 @@ export function replaceTranscript(
     'INSERT INTO transcript_cues (file_id, start_ms, text) VALUES (?, ?, ?)',
   );
   for (const cue of cues) insert.run(fileId, cue.startMs, cue.text);
+  db.prepare('UPDATE course_files SET transcript_signature = ? WHERE id = ?').run(
+    signature,
+    fileId,
+  );
 }
 
 export interface TranscriptHit {

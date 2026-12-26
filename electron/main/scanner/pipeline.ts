@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { availableParallelism, totalmem } from 'node:os';
 import { basename } from 'node:path';
 import type { ScanDiagnostic } from '@omnidex/types/db';
@@ -9,18 +8,13 @@ import { thumbnailsDir } from '../db/paths';
 import { assetsRepo, coursesRepo, scanDiagnosticsRepo, scanLocationsRepo } from '../db/repos';
 import { ASSET_UPSERT_SQL } from './asset-upsert';
 import { createBackgroundJobs } from './background-jobs';
-import {
-  buildCourseManifest,
-  deriveCourseTitle,
-  detectTutorialSource,
-  parseCues,
-} from './course-manifest';
+import { buildCourseManifest, deriveCourseTitle, detectTutorialSource } from './course-manifest';
 import { scanDccLocation } from './dcc-index';
 import { buildSearchText } from './search-text';
-import { decodeSubtitle } from './subtitles';
 import { findThumbnailSource } from './thumbnail-finder';
 import { extractThumbnailsIsolated, thumbnailLanes } from './thumbnail-pool';
 import { BACKGROUND_THUMBNAIL_SQL } from './thumbnail-sql';
+import { indexCourseSubtitles } from './transcript-index';
 import { scanUnityLocation } from './unity';
 import type { DetectedAssetFolder } from './walker';
 import { WALK_DIAGNOSTIC_KINDS, walkRootWithDiagnostics } from './walker';
@@ -649,6 +643,7 @@ async function indexCourseManifests(
   const idOf = db.prepare('SELECT id FROM assets WHERE file_path = ? AND scan_location_id = ?');
   let indexed = 0;
   let cues = 0;
+  let unchangedSubtitles = 0;
 
   for (const coursePath of coursePaths) {
     // Reading MP4 headers is the slow part of a course scan; stop on cancel
@@ -705,29 +700,15 @@ async function indexCourseManifests(
 
     // Subtitles: parse and index. Read after the manifest commit so new files
     // have ids to attach cues to.
-    const subtitles = files.filter((f) => f.kind === 'subtitle');
-    if (subtitles.length === 0) continue;
-    const fileIdOf = db.prepare('SELECT id FROM course_files WHERE asset_id = ? AND rel_path = ?');
-    for (const sub of subtitles) {
-      const fileRow = fileIdOf.get(row.id, sub.relPath) as { id: number } | undefined;
-      if (!fileRow) continue;
-      try {
-        const text = decodeSubtitle(await readFile(sub.absPath));
-        // An empty result still replaces: lesson ids survive re-scans now, so
-        // a sidecar that no longer holds any cues must not keep its old ones.
-        const parsed = parseCues(text);
-        db.exec('BEGIN');
-        try {
-          coursesRepo.replaceTranscript(db, fileRow.id, parsed);
-          db.exec('COMMIT');
-          cues += parsed.length;
-        } catch {
-          db.exec('ROLLBACK');
-        }
-      } catch {
-        // Unreadable subtitle: skip this one, keep the course.
-      }
-    }
+    const subs = await indexCourseSubtitles(
+      db,
+      row.id,
+      files.filter((f) => f.kind === 'subtitle'),
+    );
+    cues += subs.cues;
+    unchangedSubtitles += subs.unchanged;
   }
-  console.log(`[scan] course manifests: ${indexed} indexed, ${cues} transcript cues`);
+  console.log(
+    `[scan] course manifests: ${indexed} indexed, ${cues} transcript cues, ${unchangedSubtitles} subtitle(s) unchanged`,
+  );
 }

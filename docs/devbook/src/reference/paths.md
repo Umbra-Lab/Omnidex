@@ -90,6 +90,8 @@ A privileged scheme registered in `electron/main/index.ts`. It is how the render
 The scheme is `standard`, so Chromium reads the first segment after `://` as a hostname and case-folds it. Without the fixed `local` host, `/home/u/x.png` arrives as host `home` and the path's first segment is lost. Node's URL parser does not do this, so a round-trip test through `new URL` cannot catch it; `electron/main/__tests__/asset-protocol.test.ts` hand-writes the forms Chromium delivers.
 ```
 
+It serves a file only if its realpath is under userData or an active scan location. That allowlist is cached, rebuilt at most every 5 seconds on a miss (for a folder that was off disk and is back), and dropped whenever a scan location is added, removed, switched on or off, or moved (`electron/main/scan-location-events.ts`), so a folder that is removed or switched off stops being served at once.
+
 The handler supports range requests: `206 Partial Content` with `Content-Range` for a valid range, `416` with `bytes */size` for an unsatisfiable one, and `Accept-Ranges: bytes` on every response.
 
 ```admonish note title="Range support is what makes video seekable"

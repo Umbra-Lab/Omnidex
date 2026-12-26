@@ -12,7 +12,10 @@
       "!docs/devbook/book",
       "!docs/devbook/mermaid.min.js",
       "!docs/devbook/mermaid-init.js",
-      "!docs/devbook/mdbook-admonish.css"
+      "!docs/devbook/mdbook-admonish.css",
+      "!renderer-react/src/styles/capsize.generated.css",
+      "!native/uasset/index.js",
+      "!native/uasset/index.d.ts"
     ]
   },
   "formatter": {

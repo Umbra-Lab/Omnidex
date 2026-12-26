@@ -17,6 +17,7 @@ Every script in `package.json`. Many wrap their tool through `scripts/run-electr
 |---|---|
 | `pnpm check` | `tsc --noEmit` across the main, preload, and renderer tsconfigs. Types only — no linting. |
 | `pnpm lint` | Biome lint over `electron`, `renderer-react`, `shared`, `scripts` |
+| `pnpm format:check` | `biome check` with the linter off: formatting and import order only, no writes, over the four lint directories plus `tests/` and the root configs. CI runs it. |
 | `pnpm lint:fix` | `biome check --write` — safe fixes, formatting, and import sorting |
 | `pnpm lint:fix:unsafe` | `biome check --write --unsafe` — also applies fixes that can change behavior. Review the diff. |
 | `pnpm format` | `biome format --write` |
@@ -87,7 +88,7 @@ Each boots Electron, runs the job, and exits. All require a prior `pnpm build`.
 pnpm install --frozen-lockfile --ignore-scripts
 ```
 
-then `pnpm lint`, `pnpm check`, `pnpm test:coverage`.
+then `pnpm lint`, `pnpm format:check`, `pnpm check`, `pnpm test:coverage`.
 
 `--ignore-scripts` means no native rebuild, which is why unit tests use `node:sqlite` rather than `better-sqlite3`. It also skips `prepare`, so CI installs no Git hook. There is no packaging job.
 

@@ -19,6 +19,7 @@ vi.mock('../../db', () => ({
         { id: 1, name: 'One', path: '/one' },
         { id: 2, name: 'Two', path: '/two' },
       ],
+      get: () => ({ 1: 1 }),
     }),
   }),
 }));
